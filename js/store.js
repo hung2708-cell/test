@@ -87,11 +87,15 @@ export function loadAuthSession() {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && ['viewer', 'referee', 'admin'].includes(parsed.role)) {
-        return parsed;
+        return {
+          role: parsed.role,
+          pin: parsed.pin || '',
+          referee: parsed.referee || null,
+        };
       }
     }
   } catch (_) {}
-  return { role: 'viewer', pin: '' };
+  return { role: 'viewer', pin: '', referee: null };
 }
 
 export function saveAuthSession(session) {
@@ -166,6 +170,88 @@ function normalizeTie(tie) {
   };
 }
 
+export function defaultTournamentInfo() {
+  return {
+    subtitle: 'Giải Pickleball Đồng Đội 4 Trận Đôi — Chuẩn QĐ 494',
+    dateText: 'Chủ nhật • Khai mạc 07:30',
+    location: 'Cụm sân Pickleball Bính Dần',
+    organizer: 'Ban Tổ Chức CLB Bính Dần',
+    contact: '',
+    description: '',
+    logoUrl: '',
+    bannerUrl: '',
+    gallery: [],
+  };
+}
+
+export function defaultRefereesList() {
+  return [
+    { id: 'ref_1', name: 'TT. Nguyễn Văn An', pin: '1101', court: 'Sân 1', phone: '', active: true },
+    { id: 'ref_2', name: 'TT. Trần Minh Quân', pin: '1102', court: 'Sân 2', phone: '', active: true },
+    { id: 'ref_3', name: 'TT. Lê Quốc Huy', pin: '1103', court: 'Sân 3', phone: '', active: true },
+    { id: 'ref_4', name: 'TT. Phạm Thu Trang', pin: '1104', court: 'Sân 4', phone: '', active: true },
+  ];
+}
+
+export function normalizeTournamentInfo(raw) {
+  const base = defaultTournamentInfo();
+  if (!raw || typeof raw !== 'object') return base;
+  return {
+    ...base,
+    ...raw,
+    gallery: toArray(raw.gallery)
+      .filter((img) => img && typeof img === 'object' && img.url)
+      .map((img) => ({
+        id: img.id || uid('img'),
+        url: String(img.url),
+        caption: String(img.caption || ''),
+        uploadedAt: img.uploadedAt || '',
+      })),
+  };
+}
+
+export function normalizeReferees(raw) {
+  return toArray(raw)
+    .filter((r) => r && typeof r === 'object')
+    .map((r, idx) => ({
+      id: r.id || uid(`ref${idx + 1}`),
+      name: String(r.name || `Trọng tài ${idx + 1}`),
+      pin: r.pin != null ? String(r.pin) : '',
+      court: String(r.court || ''),
+      phone: String(r.phone || ''),
+      active: r.active !== false,
+    }));
+}
+
+export function normalizeStore(raw) {
+  if (!raw || typeof raw !== 'object') return createSampleTournament();
+  const teams = toArray(raw.teams).map((t) => ({
+    ...t,
+    players: toArray(t.players),
+  }));
+  const ties = toArray(raw.ties).map(normalizeTie);
+  const courts = toArray(raw.courts).length ? toArray(raw.courts) : ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'];
+  const groups = toArray(raw.groups).length ? toArray(raw.groups) : ['A', 'B'];
+  return {
+    ...raw,
+    tournamentName: raw.tournamentName || 'GIẢI BÍNH DẦN PICKLEBALL',
+    ballInfo: raw.ballInfo || '',
+    tournamentInfo: normalizeTournamentInfo(raw.tournamentInfo),
+    pins: {
+      adminPin: String(raw.pins?.adminPin || '8888'),
+      refereePin: String(raw.pins?.refereePin || '1111'),
+    },
+    groups,
+    courts,
+    referees: Array.isArray(raw.referees) || (raw.referees && typeof raw.referees === 'object')
+      ? normalizeReferees(raw.referees)
+      : defaultRefereesList(),
+    teams,
+    ties,
+    drawOrder: raw.drawOrder && typeof raw.drawOrder === 'object' ? raw.drawOrder : {},
+  };
+}
+
 export function toFirebasePayload(state) {
   const tiesById = {};
   const tieOrder = [];
@@ -176,9 +262,11 @@ export function toFirebasePayload(state) {
   return {
     tournamentName: state.tournamentName || 'GIẢI BÍNH DẦN PICKLEBALL',
     ballInfo: state.ballInfo || '',
+    tournamentInfo: normalizeTournamentInfo(state.tournamentInfo),
     pins: state.pins || { adminPin: '8888', refereePin: '1111' },
     groups: state.groups || ['A', 'B'],
     courts: state.courts || ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'],
+    referees: normalizeReferees(state.referees),
     teams: state.teams || [],
     drawOrder: state.drawOrder || {},
     tieOrder,
@@ -213,19 +301,21 @@ export function fromFirebasePayload(fb) {
     ties = toArray(fb.ties).map(normalizeTie);
   }
 
-  return {
+  return normalizeStore({
     tournamentName: fb.tournamentName || 'GIẢI BÍNH DẦN PICKLEBALL',
     ballInfo: fb.ballInfo || '',
+    tournamentInfo: fb.tournamentInfo,
     pins: {
       adminPin: String(fb.pins?.adminPin || '8888'),
       refereePin: String(fb.pins?.refereePin || '1111'),
     },
     groups: toArray(fb.groups).length ? toArray(fb.groups) : ['A', 'B'],
     courts: toArray(fb.courts).length ? toArray(fb.courts) : ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'],
+    referees: fb.referees,
     teams,
     ties,
     drawOrder: fb.drawOrder && typeof fb.drawOrder === 'object' ? fb.drawOrder : {},
-  };
+  });
 }
 
 function applyFirebasePathPatch(rootObj, path, data, isPatch = false) {
@@ -348,10 +438,11 @@ export function createTie({
   };
 }
 
-export function generateRoundRobinTies(teams, existingTies) {
+export function generateRoundRobinTies(teams, existingTies, courts = ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'], referees = []) {
   const groups = [...new Set(teams.map((t) => t.group))].sort();
+  const courtList = Array.isArray(courts) && courts.length ? courts : ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'];
   const created = [];
-  let courtCounter = 1;
+  let courtCounter = 0;
 
   for (const g of groups) {
     const gTeams = teams.filter((t) => t.group === g);
@@ -367,12 +458,15 @@ export function generateRoundRobinTies(teams, existingTies) {
               (tie.teamAId === tB.id && tie.teamBId === tA.id))
         );
         if (!exists) {
+          const assignedCourt = courtList[courtCounter % courtList.length];
+          const assignedRef = (referees || []).find((r) => r.active !== false && r.court === assignedCourt);
           created.push(
             createTie({
               stage: 'group',
               roundLabel: `Bảng ${g} • Lượt ${roundIdx}`,
               group: g,
-              courtName: `Sân ${((courtCounter - 1) % 4) + 1}`,
+              courtName: assignedCourt,
+              refereeName: assignedRef ? assignedRef.name : 'Trọng tài sân',
               teamAId: tA.id,
               teamBId: tB.id,
               teamA: tA,
@@ -614,12 +708,14 @@ export function createSampleTournament() {
   return {
     tournamentName: 'GIẢI BÍNH DẦN PICKLEBALL 2026',
     ballInfo: 'Bóng thi đấu chuẩn BTC (40 lỗ ngoài trời)',
+    tournamentInfo: defaultTournamentInfo(),
     pins: {
       adminPin: '8888',
       refereePin: '1111',
     },
     groups: ['A', 'B'],
     courts: ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'],
+    referees: defaultRefereesList(),
     teams,
     ties: [tieA1, tieA2, tieA3, tieA4, tieA5, tieA6, tieB1, tieB2, tieB3, tieB4, tieB5, tieB6],
     drawOrder: {},
@@ -630,12 +726,14 @@ export function createEmptyStore() {
   return {
     tournamentName: 'GIẢI BÍNH DẦN PICKLEBALL',
     ballInfo: 'Bóng thi đấu BTC công bố',
+    tournamentInfo: defaultTournamentInfo(),
     pins: {
       adminPin: '8888',
       refereePin: '1111',
     },
     groups: ['A', 'B'],
     courts: ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'],
+    referees: defaultRefereesList(),
     teams: [],
     ties: [],
     drawOrder: {},
@@ -648,7 +746,7 @@ export function loadLocalStore() {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.teams) && Array.isArray(parsed.ties)) {
-        return parsed;
+        return normalizeStore(parsed);
       }
     }
   } catch (_) {}
@@ -724,7 +822,7 @@ export class SyncClient {
 
       let activeState = localFallbackState;
       if (stateJson.initialized && stateJson.state) {
-        activeState = stateJson.state;
+        activeState = normalizeStore(stateJson.state);
         this.lastVersion = stateJson.version || 0;
         saveLocalStore(activeState);
       } else {
@@ -857,9 +955,10 @@ export class SyncClient {
           if (!res.ok) return;
           const data = await res.json();
           if (data.state) {
+            const norm = normalizeStore(data.state);
             this.lastVersion = data.version || this.lastVersion;
-            saveLocalStore(data.state);
-            this.onRemoteState?.(data.state);
+            saveLocalStore(norm);
+            this.onRemoteState?.(norm);
           }
         } catch (_) {}
       });
@@ -873,23 +972,26 @@ export class SyncClient {
   }
 
   async verifyPin(role, pin, localState) {
+    const p = String(pin || '').trim();
+    if (!p) return { ok: false, error: 'Vui lòng nhập mã PIN!' };
+
     if (this.mode === 'server' && this.liveConnected) {
       try {
         const res = await fetch('/api/auth', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ role, pin }),
+          body: JSON.stringify({ role, pin: p }),
         });
         const data = await res.json();
         if (res.ok && data.ok) {
           if (role === 'admin') {
-            const stRes = await fetch('/api/state', { headers: { 'X-Pin': pin }, cache: 'no-store' });
+            const stRes = await fetch('/api/state', { headers: { 'X-Pin': p }, cache: 'no-store' });
             const stData = await stRes.json();
-            if (stData.state) this.onRemoteState?.(stData.state);
+            if (stData.state) this.onRemoteState?.(normalizeStore(stData.state));
           }
-          return { ok: true };
+          return { ok: true, referee: data.referee || null };
         }
-        return { ok: false, error: data.error || 'Sai mã PIN!' };
+        return { ok: false, error: data.error || 'Sai mã PIN! Vui lòng kiểm tra lại.' };
       } catch (_) {
         return { ok: false, error: 'Lỗi kết nối máy chủ' };
       }
@@ -897,10 +999,21 @@ export class SyncClient {
 
     // Firebase or Offline PIN verification
     const pins = localState?.pins || { adminPin: '8888', refereePin: '1111' };
-    const p = String(pin || '').trim();
-    if (role === 'admin' && p === String(pins.adminPin)) return { ok: true };
-    if (role === 'referee' && (p === String(pins.refereePin) || p === String(pins.adminPin))) return { ok: true };
-    return { ok: false, error: 'Sai mã PIN!' };
+    if (role === 'admin' && p === String(pins.adminPin)) return { ok: true, referee: null };
+    if (role === 'referee') {
+      const refs = Array.isArray(localState?.referees) ? localState.referees : [];
+      const matched = refs.find((r) => r.active !== false && String(r.pin || '').trim() === p);
+      if (matched) {
+        return {
+          ok: true,
+          referee: { id: matched.id, name: matched.name, court: matched.court || '', phone: matched.phone || '' },
+        };
+      }
+      if (p === String(pins.refereePin) || p === String(pins.adminPin)) {
+        return { ok: true, referee: null };
+      }
+    }
+    return { ok: false, error: 'Sai mã PIN! Vui lòng kiểm tra lại.' };
   }
 
   async pushFullState(state, pin) {

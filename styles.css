@@ -59,7 +59,6 @@ html, body {
   color: var(--text-primary);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   line-height: 1.4;
-  overscroll-behavior-y: contain;
 }
 
 button, input, select {
@@ -207,6 +206,8 @@ body.outdoor-mode .role-btn.role-referee { background: #e0f2fe; color: #0369a1; 
   font-size: 12px;
   font-weight: 700;
   color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: transform 0.12s ease, border-color 0.15s ease;
 }
 
@@ -2313,9 +2314,19 @@ body.outdoor-mode .rank-3, body.outdoor-mode .rank-4 {
 }
 
 /* ==================== UNIVERSAL PHONE SCREEN FIT (320px - 460px & SHORT SCREENS) ==================== */
-html, body {
-  overflow-x: hidden;
+html {
+  overflow-x: clip;
+  overflow-y: auto;
   width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+
+body {
+  overflow-x: clip;
+  overflow-y: visible;
+  width: 100%;
+  height: auto;
+  min-height: 100dvh;
 }
 
 .app-shell {
@@ -2503,88 +2514,93 @@ body.outdoor-mode {
   gap: 10px;
 }
 
-/* 2. Exact Portrait Viewport Lock (ZERO bottom cutoff on ANY phone!) */
+/* 2. Natural Scrollable Play Layout (No Viewport Lock — smooth vertical scroll on every device) */
 body.has-locked-view {
-  overflow: hidden;
-  height: 100dvh;
+  overflow-x: clip;
+  overflow-y: visible;
+  height: auto;
+  min-height: 100dvh;
 }
 
 .main-content.viewport-locked {
-  height: calc(100dvh - var(--header-height) - var(--nav-height) - var(--safe-bottom));
-  padding: 6px 8px 6px;
-  overflow: hidden;
+  height: auto;
+  min-height: calc(100dvh - var(--header-height) - var(--nav-height) - var(--safe-bottom));
+  padding: 8px 8px calc(var(--nav-height) + var(--safe-bottom) + 20px);
+  overflow: visible;
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 8px;
 }
 
-.play-grid-shell {
+.play-grid-shell,
+.spec-grid-shell {
   width: 100%;
-  height: 100%;
-  display: grid;
-  grid-template-columns: 1fr;
-  grid-template-rows: auto minmax(100px, 1fr) auto;
-  grid-template-areas:
-    "top"
-    "court"
-    "actions";
-  gap: 6px;
-  min-height: 0;
-  overflow: hidden;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: visible;
 }
 
 .play-area-top {
   grid-area: top;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  min-height: 0;
+  gap: 6px;
+  width: 100%;
+  height: auto;
+  overflow: visible;
 }
 
 .play-area-court {
   grid-area: court;
   display: flex;
   flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-  padding: 4px 6px 6px;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  padding: 6px 6px 8px;
 }
 
 .court-svg-wrap {
-  flex: 1 1 0;
-  min-height: 0;
+  flex: none;
   width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
+  height: auto;
+  display: block;
+  overflow: visible;
 }
 
+.court-25d-svg,
 .play-area-court .court-25d-svg {
   width: 100%;
-  height: 100%;
-  max-height: 100%;
+  height: auto;
+  max-height: none;
+  aspect-ratio: 640 / 340;
+  display: block;
 }
 
 .play-area-actions {
   grid-area: actions;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
+  width: 100%;
+  height: auto;
   flex-shrink: 0;
+  overflow: visible;
 }
 
 .spec-bottom-bar {
-  gap: 4px;
+  gap: 6px;
 }
 
-/* Single-row compact controls so Portrait height stays ultra-tight */
-.viewport-locked .scoreboard-meta {
-  flex-wrap: nowrap;
+/* Compact controls for Referee & Spectator Play views */
+.play-grid-shell .scoreboard-meta {
+  flex-wrap: wrap;
   margin-bottom: 4px;
 }
 
-.viewport-locked .rule-chip {
+.play-grid-shell .rule-chip {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2592,117 +2608,112 @@ body.has-locked-view {
   padding: 2px 6px;
 }
 
-.viewport-locked .scoreboard-card {
+.play-grid-shell .scoreboard-card {
   padding: 6px 8px;
 }
 
-.viewport-locked .team-score-col {
+.play-grid-shell .team-score-col {
   padding: 4px 4px;
   gap: 1px;
 }
 
-.viewport-locked .team-side-tag {
+.play-grid-shell .team-side-tag {
   font-size: 8.5px;
 }
 
-.viewport-locked .score-number {
+.play-grid-shell .score-number {
   font-size: clamp(28px, 8.2vw, 40px);
 }
 
-.viewport-locked .timeout-dots {
+.play-grid-shell .timeout-dots {
   margin-top: 1px;
   font-size: 9px;
 }
 
-.viewport-locked .callout-value {
+.play-grid-shell .callout-value {
   font-size: clamp(14px, 4.2vw, 18px);
   padding: 3px 7px;
 }
 
-.viewport-locked .rotation-strip {
+.play-grid-shell .rotation-strip {
   margin-top: 4px;
   padding: 5px 8px;
 }
 
-.viewport-locked .alert-banner {
+.play-grid-shell .alert-banner {
   padding: 6px 9px;
   font-size: 11.5px;
 }
 
-.viewport-locked .tie-selector-bar {
+.play-grid-shell .tie-selector-bar {
   padding: 5px 7px;
   gap: 6px;
 }
 
-.viewport-locked .tie-select {
+.play-grid-shell .tie-select {
   padding: 5px 7px;
   font-size: 11.5px;
 }
 
-.viewport-locked .slot-pill {
+.play-grid-shell .slot-pill {
   padding: 4px 2px;
   font-size: 9.5px;
 }
 
-.viewport-locked .slot-pill .slot-score {
+.play-grid-shell .slot-pill .slot-score {
   font-size: 10.5px;
 }
 
-.viewport-locked .court-legend-bar {
-  padding: 2px 4px 1px;
-  font-size: 10px;
+.play-grid-shell .court-legend-bar {
+  padding: 4px 4px 2px;
+  font-size: 10.5px;
   gap: 8px;
   flex-shrink: 0;
 }
 
-.viewport-locked .court-quick-tools {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  justify-content: flex-start;
-  scrollbar-width: none;
+.play-grid-shell .court-quick-tools {
+  flex-wrap: wrap;
+  overflow: visible;
+  justify-content: center;
   gap: 5px;
   margin-top: 4px;
   flex-shrink: 0;
   padding-bottom: 1px;
 }
 
-.viewport-locked .court-quick-tools::-webkit-scrollbar {
-  display: none;
-}
-
-.viewport-locked .mini-chip-btn {
+.play-grid-shell .mini-chip-btn {
   flex: 0 0 auto;
   white-space: nowrap;
   padding: 4px 8px;
   font-size: 10.5px;
 }
 
-.viewport-locked .ref-big-btn {
-  min-height: clamp(50px, 7.6dvh, 66px);
+.play-grid-shell .ref-big-btn {
+  min-height: clamp(54px, 8dvh, 68px);
   padding: 6px 8px;
   border-radius: 13px;
 }
 
-.viewport-locked .ref-big-btn .big-main {
+.play-grid-shell .ref-big-btn .big-main {
   font-size: clamp(13.5px, 3.8vw, 16px);
 }
 
-.viewport-locked .ref-big-btn .big-sub {
+.play-grid-shell .ref-big-btn .big-sub {
   font-size: 10px;
 }
 
-.viewport-locked .util-btn {
-  padding: 5px 3px;
+.play-grid-shell .util-btn {
+  padding: 6px 4px;
   font-size: 9.5px;
   border-radius: 9px;
 }
 
-.viewport-locked .live-courts-strip {
+.play-grid-shell .live-courts-strip {
   padding-bottom: 1px;
   gap: 6px;
 }
 
-.viewport-locked .live-court-chip {
+.play-grid-shell .live-court-chip {
   min-width: 158px;
   padding: 5px 8px;
 }
@@ -2763,18 +2774,15 @@ body.has-locked-view {
     height: 17px;
   }
 
-  .main-content {
-    padding: 6px max(10px, env(safe-area-inset-right, 0px)) calc(var(--nav-height) + var(--safe-bottom) + 10px) max(10px, env(safe-area-inset-left, 0px));
-  }
-
+  .main-content,
   .main-content.viewport-locked {
-    padding: 5px max(10px, env(safe-area-inset-right, 0px)) 5px max(10px, env(safe-area-inset-left, 0px));
+    padding: 6px max(10px, env(safe-area-inset-right, 0px)) calc(var(--nav-height) + var(--safe-bottom) + 14px) max(10px, env(safe-area-inset-left, 0px));
   }
 
-  /* Pro 2-Column Split Layout: 2.5D Court Full-Height Left | Scoreboard + Buttons Right */
+  /* Pro 2-Column Split Layout: 2.5D Court Left | Scoreboard + Buttons Right */
   .play-grid-shell {
     grid-template-columns: 1.28fr 1fr;
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto auto;
     grid-template-areas:
       "court top"
       "court actions";
@@ -2783,7 +2791,7 @@ body.has-locked-view {
 
   .spec-grid-shell {
     grid-template-columns: 1.32fr 1fr;
-    grid-template-rows: 1fr auto;
+    grid-template-rows: auto auto;
     grid-template-areas:
       "court top"
       "court actions";
@@ -2791,7 +2799,7 @@ body.has-locked-view {
 
   .play-area-top {
     gap: 4px;
-    overflow-y: auto;
+    overflow: visible;
   }
 
   .play-area-actions {
@@ -2799,46 +2807,46 @@ body.has-locked-view {
     gap: 4px;
   }
 
-  .viewport-locked .scoreboard-meta {
+  .play-grid-shell .scoreboard-meta {
     display: none;
   }
 
-  .viewport-locked .score-number {
+  .play-grid-shell .score-number {
     font-size: 28px;
   }
 
-  .viewport-locked .callout-value {
+  .play-grid-shell .callout-value {
     font-size: 14px;
     padding: 2px 6px;
   }
 
-  .viewport-locked .team-side-tag,
-  .viewport-locked .timeout-dots {
+  .play-grid-shell .team-side-tag,
+  .play-grid-shell .timeout-dots {
     display: none;
   }
 
-  .viewport-locked .ref-big-btn {
+  .play-grid-shell .ref-big-btn {
     min-height: 46px;
     padding: 4px 6px;
     border-radius: 10px;
   }
 
-  .viewport-locked .ref-big-btn .big-main {
+  .play-grid-shell .ref-big-btn .big-main {
     font-size: 13px;
   }
 
-  .viewport-locked .ref-big-btn .big-sub {
+  .play-grid-shell .ref-big-btn .big-sub {
     font-size: 9.5px;
   }
 
-  .viewport-locked .util-btn {
+  .play-grid-shell .util-btn {
     flex-direction: row;
     gap: 4px;
     padding: 4px 3px;
     font-size: 9.5px;
   }
 
-  .viewport-locked .util-btn .u-ico .ico {
+  .play-grid-shell .util-btn .u-ico .ico {
     width: 14px;
     height: 14px;
   }
@@ -2893,9 +2901,10 @@ body.has-locked-view {
    ========================================================================== */
 
 /* 1. GỠ KHÓA MÀN HÌNH — CUỘN TỰ NHIÊN TRÊN MỌI THIẾT BỊ */
+body,
 body.has-locked-view {
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
+  overflow-y: visible !important;
+  overflow-x: clip !important;
   height: auto !important;
   min-height: 100dvh;
 }
@@ -2904,7 +2913,7 @@ body.has-locked-view {
 .main-content.viewport-locked {
   height: auto !important;
   min-height: calc(100dvh - var(--header-height) - var(--nav-height) - var(--safe-bottom));
-  padding: 8px 8px calc(var(--nav-height) + var(--safe-bottom) + 18px) !important;
+  padding: 8px 8px calc(var(--nav-height) + var(--safe-bottom) + 20px) !important;
   overflow: visible !important;
   display: flex !important;
   flex-direction: column !important;
@@ -2934,6 +2943,7 @@ body.has-locked-view {
 }
 
 .court-svg-wrap {
+  flex: none !important;
   width: 100%;
   height: auto !important;
   display: block;
@@ -2950,13 +2960,13 @@ body.has-locked-view {
 }
 
 /* Giữ các nút công cụ trên sân gọn gàng, xuống dòng hợp lý trên điện thoại nhỏ */
-.viewport-locked .court-quick-tools {
+.play-grid-shell .court-quick-tools {
   flex-wrap: wrap !important;
   justify-content: center !important;
   overflow: visible !important;
 }
 
-.viewport-locked .scoreboard-meta {
+.play-grid-shell .scoreboard-meta {
   flex-wrap: wrap !important;
 }
 
@@ -3081,4 +3091,536 @@ body.outdoor-mode .modal-backdrop {
 .modal-sheet .form-select:focus {
   border-color: var(--accent-tiger) !important;
   box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.22);
+}
+
+/* ==========================================================================
+   V3: WRONG-PIN POPUP SHAKE + UNIFIED POPUPS + TOURNAMENT MEDIA + MULTI-REFEREE + PRO MOBILE PORTRAIT/LANDSCAPE
+   ========================================================================== */
+
+/* 1. Wrong PIN Popup Shake Animation */
+@keyframes modalShake {
+  0%, 100% { transform: translateX(0); }
+  14% { transform: translateX(-11px); }
+  28% { transform: translateX(10px); }
+  42% { transform: translateX(-8px); }
+  56% { transform: translateX(7px); }
+  70% { transform: translateX(-4px); }
+  84% { transform: translateX(3px); }
+}
+
+@keyframes modalSheetEnter {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.modal-sheet {
+  animation: modalSheetEnter 0.16s ease-out;
+  will-change: transform;
+}
+
+.modal-sheet.shake-error {
+  animation: modalShake 0.44s cubic-bezier(0.36, 0.07, 0.19, 0.97) both !important;
+  border-color: var(--accent-danger) !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 0 3px rgba(239, 68, 68, 0.38) !important;
+}
+
+.modal-sheet .form-input.input-error,
+.pin-input.input-error {
+  border-color: var(--accent-danger) !important;
+  background: rgba(239, 68, 68, 0.12) !important;
+  box-shadow: 0 0 0 2.5px rgba(239, 68, 68, 0.28) !important;
+}
+
+/* Complete Modal Synchronization (Dark + Outdoor Mode) */
+.modal-sheet .form-textarea {
+  resize: vertical;
+  min-height: 76px;
+  line-height: 1.45;
+}
+
+.modal-sheet .pill-tabs {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 11px;
+  padding: 3px;
+}
+
+.modal-sheet .pill-tab {
+  color: var(--text-secondary);
+}
+
+.modal-sheet .pill-tab.active {
+  background: var(--accent-tiger);
+  color: #ffffff;
+}
+
+.modal-sheet .event-row {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.modal-sheet pre,
+.modal-sheet code {
+  background: var(--bg-body);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 1px 4px;
+}
+
+body.outdoor-mode .modal-sheet {
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.26), 0 0 0 1px var(--border-strong) !important;
+}
+
+body.outdoor-mode .modal-sheet .coin-choice-btn.active,
+body.outdoor-mode .modal-sheet .role-choice-card.selected {
+  background: #ffedd5 !important;
+  border-color: #ea580c !important;
+  color: #090d16 !important;
+}
+
+/* Lightbox Image Viewer Modal */
+.lightbox-frame {
+  width: 100%;
+  background: var(--bg-body);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lightbox-img {
+  width: 100%;
+  max-height: 68dvh;
+  object-fit: contain;
+  display: block;
+}
+
+/* 2. Tournament Info, Banner & Gallery Showcase (Spectator & Rules) */
+.tour-showcase-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.tour-banner-btn {
+  width: 100%;
+  padding: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-body);
+  display: block;
+}
+
+.tour-banner-img {
+  width: 100%;
+  max-height: 210px;
+  object-fit: cover;
+  display: block;
+}
+
+.tour-showcase-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tour-showcase-logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  border: 2px solid var(--accent-tiger);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.tour-showcase-title {
+  font-size: 14.5px;
+  font-weight: 950;
+  color: var(--accent-tiger);
+  line-height: 1.25;
+}
+
+.tour-showcase-sub {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.tour-meta-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tour-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.tour-desc-box {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 8px 10px;
+  white-space: pre-line;
+}
+
+.tour-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+}
+
+.tour-gallery-grid.compact {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.tour-gallery-item {
+  position: relative;
+  padding: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-body);
+  aspect-ratio: 4 / 3;
+  display: block;
+}
+
+.tour-gallery-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.tour-gallery-cap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 4px 6px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #ffffff;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.82));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
+/* Admin Media Summary & Editor */
+.admin-media-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-media-logo {
+  width: 50px;
+  height: 50px;
+  border-radius: 12px;
+  border: 2px solid var(--accent-tiger);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.admin-banner-mini {
+  width: 100%;
+  max-height: 120px;
+  object-fit: cover;
+  border-radius: 10px;
+  margin-top: 8px;
+  border: 1px solid var(--border-subtle);
+  display: block;
+}
+
+.media-preview-logo {
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  border: 2px solid var(--accent-tiger);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.media-preview-banner {
+  width: 100%;
+  max-height: 145px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  display: block;
+}
+
+.media-empty-slot {
+  padding: 16px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+}
+
+.media-gallery-editor {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.media-gal-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 6px;
+}
+
+.media-gal-card img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 7px;
+  display: block;
+}
+
+.media-gal-cap-inp {
+  font-size: 11px !important;
+  padding: 5px 7px !important;
+}
+
+.media-gal-del {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(239, 68, 68, 0.92);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+/* 3. Multi-Referee & Multi-Court Admin Styles */
+.court-chips-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.court-admin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.court-admin-chip.is-busy {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.court-chip-del {
+  color: var(--accent-danger);
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.ref-admin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ref-admin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.ref-admin-row.is-disabled {
+  opacity: 0.6;
+}
+
+/* 4. Referee Multi-Court Quick Switcher Bar */
+.ref-courts-bar {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 1px 1px 2px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ref-courts-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.ref-court-pill {
+  flex: 0 0 auto;
+  min-width: 78px;
+  padding: 5px 9px;
+  border-radius: 11px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+}
+
+.ref-court-pill:active {
+  transform: scale(0.96);
+}
+
+.ref-court-pill.is-mine {
+  border-color: rgba(34, 211, 238, 0.55);
+}
+
+.ref-court-pill.is-live {
+  border-color: rgba(239, 68, 68, 0.55);
+}
+
+.ref-court-pill.active {
+  background: rgba(249, 115, 22, 0.18);
+  border-color: var(--accent-tiger);
+  box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.3);
+}
+
+.rcp-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.rcp-ref {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  max-width: 96px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.outdoor-mode .ref-court-pill.active {
+  background: #ffedd5;
+  border-color: #ea580c;
+}
+
+/* 5. Pro Mobile Portrait & Landscape Ergonomics for Referee App */
+.play-grid-shell .ref-big-btn {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+
+.play-grid-shell .ref-big-btn:active:not(:disabled) {
+  transform: scale(0.97);
+  filter: brightness(1.06);
+}
+
+/* Compact Landscape Referee Layout (Phones & Wide Screens) */
+@media (orientation: landscape) and (max-height: 560px) {
+  .ref-courts-bar {
+    gap: 5px;
+  }
+
+  .ref-court-pill {
+    min-width: 66px;
+    padding: 3px 7px;
+    border-radius: 8px;
+  }
+
+  .rcp-top {
+    font-size: 10.5px;
+  }
+
+  .rcp-ref {
+    display: none;
+  }
+
+  .play-grid-shell .slot-pill {
+    padding: 3px 2px;
+    font-size: 9px;
+  }
+
+  .play-grid-shell .scoreboard-card {
+    padding: 5px 7px;
+  }
+
+  .play-grid-shell .team-score-name {
+    font-size: 11.5px;
+  }
+
+  .play-grid-shell .team-serve-status {
+    font-size: 9.5px;
+    padding: 2px 6px;
+  }
+
+  .tour-gallery-grid,
+  .tour-gallery-grid.compact {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .media-gallery-editor {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (orientation: landscape) and (min-width: 560px) {
+  .app-shell,
+  .bottom-nav {
+    max-width: min(1020px, 100vw);
+  }
+
+  .play-grid-shell .play-area-court {
+    position: sticky;
+    top: calc(var(--header-height) + 6px);
+  }
 }

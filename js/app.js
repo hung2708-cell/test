@@ -30,6 +30,7 @@ import { Icons } from './icons.js';
 import { SoundFX } from './sound.js';
 import {
   loadLocalStore,
+  normalizeStore,
   loadLocalPrefs,
   saveLocalPrefs,
   loadAuthSession,
@@ -91,6 +92,7 @@ const btnSound = document.getElementById('btnSoundToggle');
 const btnRoleAuth = document.getElementById('btnRoleAuth');
 const headerTitleEl = document.getElementById('headerTitle');
 const headerSubEl = document.getElementById('headerSub');
+const headerLogoEl = document.querySelector('.brand-logo');
 const liveSyncBadgeEl = document.getElementById('liveSyncBadge');
 
 // Live Sync Client
@@ -118,6 +120,148 @@ function isAdmin() {
 
 function isRefereeOrAdmin() {
   return auth.role === 'referee' || auth.role === 'admin';
+}
+
+function getTournamentInfo() {
+  if (!store.tournamentInfo || typeof store.tournamentInfo !== 'object') {
+    store.tournamentInfo = {
+      subtitle: '',
+      dateText: '',
+      location: '',
+      organizer: '',
+      contact: '',
+      description: '',
+      logoUrl: '',
+      bannerUrl: '',
+      gallery: [],
+    };
+  }
+  if (!Array.isArray(store.tournamentInfo.gallery)) {
+    store.tournamentInfo.gallery = [];
+  }
+  return store.tournamentInfo;
+}
+
+function getTournamentLogo() {
+  const custom = getTournamentInfo().logoUrl;
+  return custom && String(custom).trim() ? custom : './assets/logo.jpg';
+}
+
+function getCourtsList() {
+  const base = Array.isArray(store.courts) && store.courts.length
+    ? [...store.courts]
+    : ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'];
+  // Also include any extra court name already assigned on a tie
+  (store.ties || []).forEach((t) => {
+    if (t.courtName && !base.includes(t.courtName)) {
+      base.push(t.courtName);
+    }
+  });
+  return base;
+}
+
+function getRefereesList() {
+  if (!Array.isArray(store.referees)) store.referees = [];
+  return store.referees;
+}
+
+function compressImageFile(file, { maxW = 960, maxH = 720, quality = 0.78 } = {}) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Không thể đọc file ảnh'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Định dạng ảnh không hợp lệ'));
+      img.onload = () => {
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        const ratio = Math.min(1, maxW / w, maxH / h);
+        w = Math.max(1, Math.round(w * ratio));
+        h = Math.max(1, Math.round(h * ratio));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        try {
+          const dataUrl = canvas.toDataURL('image/jpeg', quality);
+          resolve(dataUrl);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function openImageLightboxModal(url, caption = '') {
+  openModal(`
+    <div class="modal-header">
+      <h3>🖼️ ${esc(caption || 'Hình ảnh giải đấu')}</h3>
+      <button class="close-modal-btn" data-close-modal>✕</button>
+    </div>
+    <div class="lightbox-frame">
+      <img src="${esc(url)}" alt="${esc(caption || 'Ảnh giải đấu')}" class="lightbox-img" />
+    </div>
+    ${caption ? `<div style="font-size:12.5px; color:var(--text-secondary); text-align:center; font-weight:700;">${esc(caption)}</div>` : ''}
+    <button class="btn btn-secondary btn-sm" data-close-modal>Đóng ảnh</button>
+  `, 'modal-wide-landscape');
+}
+
+function renderTournamentShowcaseHtml(compact = false) {
+  const info = getTournamentInfo();
+  const hasBanner = Boolean(info.bannerUrl && info.bannerUrl.trim());
+  const hasGallery = Array.isArray(info.gallery) && info.gallery.length > 0;
+  const hasMeta = Boolean(info.dateText || info.location || info.organizer || info.contact || info.description);
+  if (!hasBanner && !hasGallery && !hasMeta) return '';
+
+  const metaItems = [
+    info.dateText ? `<div class="tour-meta-pill">📅 <span>${esc(info.dateText)}</span></div>` : '',
+    info.location ? `<div class="tour-meta-pill">📍 <span>${esc(info.location)}</span></div>` : '',
+    info.organizer ? `<div class="tour-meta-pill">🏆 <span>${esc(info.organizer)}</span></div>` : '',
+    info.contact ? `<div class="tour-meta-pill">📞 <span>${esc(info.contact)}</span></div>` : '',
+  ].filter(Boolean).join('');
+
+  const galleryHtml = hasGallery ? `
+    <div class="tour-gallery-grid ${compact ? 'compact' : ''}">
+      ${info.gallery.map((img, idx) => `
+        <button type="button" class="tour-gallery-item" data-lightbox-url="${esc(img.url)}" data-lightbox-cap="${esc(img.caption || `Ảnh giải #${idx + 1}`)}">
+          <img src="${esc(img.url)}" alt="${esc(img.caption || 'Ảnh giải đấu')}" loading="lazy" />
+          ${img.caption ? `<span class="tour-gallery-cap">${esc(img.caption)}</span>` : ''}
+        </button>
+      `).join('')}
+    </div>
+  ` : '';
+
+  return `
+    <section class="card tour-showcase-card">
+      ${hasBanner ? `
+        <button type="button" class="tour-banner-btn" data-lightbox-url="${esc(info.bannerUrl)}" data-lightbox-cap="${esc(store.tournamentName)}">
+          <img src="${esc(info.bannerUrl)}" alt="Banner ${esc(store.tournamentName)}" class="tour-banner-img" />
+        </button>
+      ` : ''}
+      <div class="tour-showcase-head">
+        <img src="${esc(getTournamentLogo())}" alt="Logo" class="tour-showcase-logo" />
+        <div style="min-width:0; flex:1;">
+          <div class="tour-showcase-title">${esc(store.tournamentName)}</div>
+          ${info.subtitle ? `<div class="tour-showcase-sub">${esc(info.subtitle)}</div>` : ''}
+        </div>
+      </div>
+      ${metaItems ? `<div class="tour-meta-grid">${metaItems}</div>` : ''}
+      ${info.description ? `<div class="tour-desc-box">${esc(info.description)}</div>` : ''}
+      ${galleryHtml}
+    </section>
+  `;
+}
+
+function bindLightboxTriggers(container) {
+  container.querySelectorAll('[data-lightbox-url]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      openImageLightboxModal(btn.dataset.lightboxUrl, btn.dataset.lightboxCap || '');
+    });
+  });
 }
 
 function getTeam(id) {
@@ -366,6 +510,12 @@ function applyPreferences() {
 
 function renderHeader() {
   headerTitleEl.textContent = store.tournamentName || 'BÍNH DẦN PICKLEBALL';
+  if (headerLogoEl) {
+    const logoSrc = getTournamentLogo();
+    if (headerLogoEl.getAttribute('src') !== logoSrc) {
+      headerLogoEl.src = logoSrc;
+    }
+  }
   liveSyncBadgeEl.classList.toggle('hidden', !sync.liveConnected);
   if (sync.liveConnected) {
     liveSyncBadgeEl.textContent = sync.mode === 'firebase' ? '● CLOUD LIVE' : '● LAN LIVE';
@@ -378,12 +528,20 @@ function renderHeader() {
     btnRoleAuth.innerHTML = `${Icons.admin(16)}<span class="lbl">Admin</span>`;
     btnSound.classList.remove('hidden');
   } else if (auth.role === 'referee') {
-    headerSubEl.textContent = 'Trọng tài • Điều hành trận đấu';
+    const refObj = auth.referee;
+    if (refObj && refObj.name) {
+      headerSubEl.textContent = `${refObj.name}${refObj.court ? ` • ${refObj.court}` : ''}`;
+      const shortLbl = refObj.court || 'Trọng tài';
+      btnRoleAuth.innerHTML = `${Icons.whistle(16)}<span class="lbl">${esc(shortLbl)}</span>`;
+    } else {
+      headerSubEl.textContent = 'Trọng tài • Điều hành trận đấu';
+      btnRoleAuth.innerHTML = `${Icons.whistle(16)}<span class="lbl">Trọng tài</span>`;
+    }
     btnRoleAuth.classList.add('role-referee');
-    btnRoleAuth.innerHTML = `${Icons.whistle(16)}<span class="lbl">Trọng tài</span>`;
     btnSound.classList.remove('hidden');
   } else {
-    headerSubEl.textContent = 'Khán giả • Trực tiếp, Lịch & Sơ đồ cây';
+    const subInfo = getTournamentInfo().subtitle;
+    headerSubEl.textContent = subInfo || 'Khán giả • Trực tiếp, Lịch & Sơ đồ cây';
     btnRoleAuth.innerHTML = `${Icons.key(15)}<span class="lbl">Đăng nhập</span>`;
     btnSound.classList.add('hidden');
   }
@@ -407,10 +565,34 @@ function renderBottomNav() {
   });
 }
 
-function setRole(newRole, pin = '') {
-  auth = { role: newRole, pin };
+function pickTieForCourt(courtName) {
+  if (!courtName) return null;
+  const target = courtName.toLowerCase();
+  const courtTies = store.ties.filter((t) => (t.courtName || '').toLowerCase().startsWith(target));
+  if (!courtTies.length) return null;
+  const liveTie = courtTies.find((t) => t.matches.some((m) => m.status === 'live'));
+  if (liveTie) return liveTie;
+  const pendingTie = courtTies.find((t) => !summarizeTie(t).completed);
+  return pendingTie || courtTies[0];
+}
+
+function setRole(newRole, pin = '', referee = null) {
+  auth = { role: newRole, pin, referee: newRole === 'referee' ? (referee || null) : null };
   saveAuthSession(auth);
   activeTab = ROLE_TABS[newRole][0].id;
+
+  // Auto-select assigned court's active tie when an individual referee signs in
+  if (newRole === 'referee' && referee?.court && referee.court !== 'Tất cả sân') {
+    const matchedTie = pickTieForCourt(referee.court);
+    if (matchedTie) {
+      prefs.activeTieId = matchedTie.id;
+      const liveIdx = matchedTie.matches.findIndex((m) => m.status === 'live');
+      const readyIdx = matchedTie.matches.findIndex((m) => m.status !== 'finished');
+      prefs.activeMatchIdx = liveIdx !== -1 ? liveIdx : (readyIdx !== -1 ? readyIdx : 0);
+      saveLocalPrefs(prefs);
+    }
+  }
+
   if (sync.liveConnected) {
     sync.startSSE(pin);
   }
@@ -422,7 +604,12 @@ function setRole(newRole, pin = '') {
 // ==================== ROLE LOGIN / LOGOUT MODAL ====================
 function openAuthModal(defaultRole = 'referee') {
   if (auth.role !== 'viewer') {
-    const roleLabel = auth.role === 'admin' ? 'Admin BTC (Toàn quyền)' : 'Trọng tài sân';
+    const refObj = auth.referee;
+    const roleLabel = auth.role === 'admin'
+      ? 'Admin BTC (Toàn quyền)'
+      : refObj?.name
+      ? `${refObj.name}${refObj.court ? ` • Phụ trách ${refObj.court}` : ''}`
+      : 'Trọng tài sân (PIN chung)';
     openModal(`
       <div class="modal-header">
         <h3>${auth.role === 'admin' ? Icons.admin(18) : Icons.whistle(18)} Phiên Làm Việc Hiện Tại</h3>
@@ -430,18 +617,18 @@ function openAuthModal(defaultRole = 'referee') {
       </div>
       <div class="card" style="text-align:center;">
         <div style="color:${auth.role === 'admin' ? 'var(--accent-tiger)' : 'var(--accent-cyan)'};">${auth.role === 'admin' ? Icons.admin(34) : Icons.whistle(34)}</div>
-        <div style="font-weight:900; font-size:15.5px; margin-top:6px;">${roleLabel}</div>
+        <div style="font-weight:900; font-size:15.5px; margin-top:6px;">${esc(roleLabel)}</div>
         <div style="font-size:12px; color:var(--text-secondary); margin-top:3px;">
           ${sync.liveConnected ? 'Đang đồng bộ trực tiếp với máy chủ giải' : 'Chế độ lưu cục bộ trên thiết bị'}
         </div>
       </div>
       <div class="form-row">
-        <button class="btn btn-secondary" id="btnSwitchOtherRole">${Icons.swap(15)} Đổi vai trò khác</button>
+        <button class="btn btn-secondary" id="btnSwitchOtherRole">${Icons.swap(15)} Đổi vai trò / Sân khác</button>
         <button class="btn btn-danger" id="btnLogoutViewer">${Icons.liveCourt(15)} Về Khán giả</button>
       </div>
     `);
     document.getElementById('btnLogoutViewer')?.addEventListener('click', () => {
-      setRole('viewer', '');
+      setRole('viewer', '', null);
       closeModal();
       showToast('Đã chuyển về chế độ Khán giả (chỉ xem)');
     });
@@ -454,10 +641,53 @@ function openAuthModal(defaultRole = 'referee') {
   openPinLoginModal(defaultRole);
 }
 
-function openPinLoginModal(initialRole = 'referee') {
-  let selectedRole = initialRole;
+function triggerPinModalShake(errMsg) {
+  const sheet = modalRoot.querySelector('.modal-sheet');
+  const errSlot = document.getElementById('pinErrorSlot');
+  const pinInput = document.getElementById('inputRolePin');
 
-  const draw = (errMsg = '') => {
+  if (errSlot) {
+    errSlot.innerHTML = `<div class="validation-box error">${esc(errMsg)}</div>`;
+  }
+
+  SoundFX.fault();
+
+  if (sheet) {
+    sheet.classList.remove('shake-error');
+    // Force layout reflow so repeated wrong PIN attempts always re-trigger animation
+    void sheet.offsetWidth;
+    sheet.classList.add('shake-error');
+    const clearShake = () => {
+      sheet.classList.remove('shake-error');
+      sheet.removeEventListener('animationend', clearShake);
+    };
+    sheet.addEventListener('animationend', clearShake);
+  }
+
+  if (pinInput) {
+    pinInput.classList.remove('input-error');
+    void pinInput.offsetWidth;
+    pinInput.classList.add('input-error');
+    pinInput.select();
+    pinInput.focus();
+  }
+}
+
+function openPinLoginModal(initialRole = 'referee', refHintId = '') {
+  let selectedRole = initialRole;
+  const hintedRef = refHintId ? getRefereesList().find((r) => r.id === refHintId) : null;
+
+  const draw = () => {
+    const activeRefs = getRefereesList().filter((r) => r.active !== false);
+    const hintBanner = selectedRole === 'referee' && hintedRef ? `
+      <div class="card" style="padding:8px 10px; border-color:rgba(34,211,238,0.45); display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <div style="font-size:12px; font-weight:800;">
+          👋 Xin chào <span style="color:var(--accent-cyan);">${esc(hintedRef.name)}</span>
+        </div>
+        ${hintedRef.court ? `<span class="badge badge-cyan">${esc(hintedRef.court)}</span>` : ''}
+      </div>
+    ` : '';
+
     openModal(`
       <div class="modal-header">
         <h3>${Icons.key(18)} Đăng Nhập Ban Tổ Chức / Trọng Tài</h3>
@@ -480,17 +710,21 @@ function openPinLoginModal(initialRole = 'referee') {
         </button>
       </div>
 
+      ${hintBanner}
+
       <div class="form-group">
-        <label class="form-label">Nhập mã PIN ${selectedRole === 'admin' ? 'Admin BTC' : 'Trọng tài'}</label>
+        <label class="form-label">Nhập mã PIN ${selectedRole === 'admin' ? 'Admin BTC' : 'Trọng tài (PIN riêng hoặc PIN chung)'}</label>
         <input id="inputRolePin" type="password" inputmode="numeric" maxlength="8" class="form-input pin-input" placeholder="••••" autofocus />
       </div>
 
-      ${errMsg ? `<div class="validation-box error">${esc(errMsg)}</div>` : ''}
+      <div id="pinErrorSlot"></div>
 
       <button class="btn btn-primary" id="btnSubmitPin">Đăng nhập ${selectedRole === 'admin' ? 'Admin' : 'Trọng tài'}</button>
 
       <div style="font-size:11px; color:var(--text-muted); text-align:center;">
-        Mặc định ban đầu — Trọng tài: <b>1111</b> • Admin BTC: <b>8888</b> (Admin có thể đổi trong Quản trị)
+        ${selectedRole === 'referee'
+          ? `Hỗ trợ PIN Trọng tài chung (mặc định <b>1111</b>) hoặc PIN riêng của <b>${activeRefs.length}</b> trọng tài sân.`
+          : `Mặc định Admin BTC: <b>8888</b> (có thể đổi trong mục Quản trị)`}
       </div>
     `);
 
@@ -499,20 +733,29 @@ function openPinLoginModal(initialRole = 'referee') {
 
     document.getElementById('pickRoleRef')?.addEventListener('click', () => { selectedRole = 'referee'; draw(); });
     document.getElementById('pickRoleAdmin')?.addEventListener('click', () => { selectedRole = 'admin'; draw(); });
+    pinInput?.addEventListener('input', () => {
+      pinInput.classList.remove('input-error');
+    });
 
     const doSubmit = async () => {
       const pin = pinInput.value.trim();
       if (!pin) {
-        draw('Vui lòng nhập mã PIN');
+        triggerPinModalShake('Vui lòng nhập mã PIN!');
         return;
       }
       const res = await sync.verifyPin(selectedRole, pin, store);
       if (res.ok) {
-        setRole(selectedRole, pin);
+        setRole(selectedRole, pin, res.referee || null);
         closeModal();
-        showToast(selectedRole === 'admin' ? '👑 Đăng nhập Admin BTC thành công!' : '⚖️ Đăng nhập Trọng tài thành công!');
+        if (selectedRole === 'admin') {
+          showToast('👑 Đăng nhập Admin BTC thành công!');
+        } else if (res.referee?.name) {
+          showToast(`⚖️ Xin chào ${res.referee.name}${res.referee.court ? ` (${res.referee.court})` : ''}!`);
+        } else {
+          showToast('⚖️ Đăng nhập Trọng tài thành công!');
+        }
       } else {
-        draw(res.error || 'Sai mã PIN!');
+        triggerPinModalShake(res.error || 'Sai mã PIN! Vui lòng thử lại.');
       }
     };
 
@@ -812,8 +1055,10 @@ function renderSpectatorLiveView() {
         </button>
       </div>
     </div>
+    ${renderTournamentShowcaseHtml(true)}
   `;
 
+  bindLightboxTriggers(mainEl);
   document.getElementById('btnSpecEventLog')?.addEventListener('click', () => openEventLogModal(tie, mIdx, true));
 
   mainEl.querySelectorAll('[data-watch-tie]').forEach((btn) => {
@@ -954,9 +1199,36 @@ function renderRefereeView() {
     ? 'Chuyển Người Giao #2'
     : 'Đổi Giao Bóng (Side-Out)';
 
+  const allCourts = getCourtsList();
+  const refsList = getRefereesList().filter((r) => r.active !== false);
+  const myAssignedCourt = auth.referee?.court && auth.referee.court !== 'Tất cả sân' ? auth.referee.court : '';
+
+  const refCourtsBarHtml = `
+    <div class="ref-courts-bar" aria-label="Chuyển nhanh theo sân">
+      ${allCourts.map((cName) => {
+        const courtTie = pickTieForCourt(cName);
+        const isLiveCourt = Boolean(courtTie && courtTie.matches.some((m) => m.status === 'live'));
+        const isCurrentCourt = (tie.courtName || '').toLowerCase().startsWith(cName.toLowerCase());
+        const isMine = myAssignedCourt && cName.toLowerCase() === myAssignedCourt.toLowerCase();
+        const assignedRef = refsList.find((r) => (r.court || '').toLowerCase() === cName.toLowerCase());
+        const shortRef = assignedRef ? assignedRef.name.replace(/^TT\.\s*/i, '') : '';
+        return `
+          <button class="ref-court-pill ${isCurrentCourt ? 'active' : ''} ${isLiveCourt ? 'is-live' : ''} ${isMine ? 'is-mine' : ''}" data-ref-court="${esc(cName)}" title="${esc(cName)}${shortRef ? ` • ${esc(shortRef)}` : ''}">
+            <span class="rcp-top">
+              ${isLiveCourt ? '<i class="live-dot"></i>' : ''}${esc(cName)}${isMine ? ' ★' : ''}
+            </span>
+            ${shortRef ? `<span class="rcp-ref">${esc(shortRef)}</span>` : `<span class="rcp-ref">${courtTie ? 'Có lịch' : 'Trống'}</span>`}
+          </button>
+        `;
+      }).join('')}
+    </div>
+  `;
+
   mainEl.innerHTML = `
     <div class="play-grid-shell ref-grid-shell">
       <div class="play-area-top">
+        ${refCourtsBarHtml}
+
         <div class="tie-selector-bar">
           <select id="selectActiveTie" class="tie-select" aria-label="Chọn cặp đối đầu">${tieOptions}</select>
           <button id="btnOpenLineupFromRef" class="btn btn-secondary btn-sm">${Icons.teams(14)} Đội hình</button>
@@ -1043,6 +1315,9 @@ function renderRefereeView() {
 
   const updateMatch = async (newState) => {
     const wasFinished = tie.matches[mIdx].status === 'finished';
+    if (auth.referee?.name && (!tie.refereeName || tie.refereeName === 'Trọng tài sân')) {
+      tie.refereeName = auth.referee.name;
+    }
     tie.matches[mIdx] = newState;
     render();
     await commitMatchChange(tie, mIdx);
@@ -1050,6 +1325,24 @@ function renderRefereeView() {
       await checkAndRunAutoProgression();
     }
   };
+
+  mainEl.querySelectorAll('[data-ref-court]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cName = btn.dataset.refCourt;
+      const picked = pickTieForCourt(cName);
+      if (!picked) {
+        showToast(`${cName} hiện chưa có cặp đấu nào được xếp lịch`);
+        return;
+      }
+      prefs.activeTieId = picked.id;
+      const liveIdx = picked.matches.findIndex((m) => m.status === 'live');
+      const readyIdx = picked.matches.findIndex((m) => m.status !== 'finished');
+      prefs.activeMatchIdx = liveIdx !== -1 ? liveIdx : (readyIdx !== -1 ? readyIdx : 0);
+      saveLocalPrefs(prefs);
+      render();
+      showToast(`Đã chuyển sang ${cName}`);
+    });
+  });
 
   document.getElementById('selectActiveTie')?.addEventListener('change', (e) => {
     prefs.activeTieId = e.target.value;
@@ -1283,6 +1576,93 @@ function renderAdminDashboard() {
       </div>
     </section>
 
+    <!-- Tournament Info & Media (Images, Logo, Banner, Gallery) -->
+    <section class="card" style="border-color:rgba(249,115,22,0.4);">
+      <div class="section-header" style="margin-bottom:8px;">
+        <h3 class="section-title" style="font-size:14px;">🖼️ Hình ảnh & Thông tin Giải đấu</h3>
+        <button class="btn btn-primary btn-sm" id="btnOpenTourMedia">✏️ Chỉnh sửa & Tải ảnh</button>
+      </div>
+      ${(() => {
+        const info = getTournamentInfo();
+        const galleryCount = (info.gallery || []).length;
+        return `
+          <div class="admin-media-summary">
+            <img src="${esc(getTournamentLogo())}" alt="Logo" class="admin-media-logo" />
+            <div style="min-width:0; flex:1; display:flex; flex-direction:column; gap:3px;">
+              <div style="font-weight:900; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(store.tournamentName)}</div>
+              <div style="font-size:11.5px; color:var(--text-secondary);">
+                ${info.dateText ? `📅 ${esc(info.dateText)}` : 'Chưa đặt ngày giờ'}${info.location ? ` • 📍 ${esc(info.location)}` : ''}
+              </div>
+              <div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:2px;">
+                <span class="badge ${info.logoUrl ? 'badge-emerald' : 'badge-muted'}">${info.logoUrl ? '✓ Logo riêng' : 'Logo mặc định'}</span>
+                <span class="badge ${info.bannerUrl ? 'badge-emerald' : 'badge-muted'}">${info.bannerUrl ? '✓ Đã có Banner' : 'Chưa có Banner'}</span>
+                <span class="badge badge-amber">🖼️ ${galleryCount} ảnh thư viện</span>
+              </div>
+            </div>
+          </div>
+          ${info.bannerUrl ? `<img src="${esc(info.bannerUrl)}" alt="Banner" class="admin-banner-mini" />` : ''}
+        `;
+      })()}
+    </section>
+
+    <!-- Multi-Referee & Multi-Court Management -->
+    <section class="card" style="border-color:rgba(34,211,238,0.4);">
+      <div class="section-header" style="margin-bottom:8px;">
+        <h3 class="section-title" style="font-size:14px;">⚖️ Tổ Trọng Tài (${getRefereesList().length}) & Sân Đấu (${getCourtsList().length})</h3>
+        <button class="btn btn-primary btn-sm" id="btnAddReferee">+ Thêm trọng tài</button>
+      </div>
+
+      <!-- Dynamic Courts Manager -->
+      <div style="margin-bottom:10px;">
+        <div class="form-label" style="margin-bottom:5px;">🏟️ Danh sách sân thi đấu (thêm sân để điều hành song song nhiều trận):</div>
+        <div class="court-chips-wrap">
+          ${(() => {
+            const { allCourts, busyCourts } = getCourtAvailability(store);
+            return allCourts.map((c) => {
+              const isBusy = busyCourts.includes(c);
+              return `
+                <span class="court-admin-chip ${isBusy ? 'is-busy' : ''}">
+                  <span>${isBusy ? '🔴 ' : '🟢 '}${esc(c)}</span>
+                  ${allCourts.length > 1 ? `<button type="button" class="court-chip-del" data-del-court="${esc(c)}" title="Xóa ${esc(c)}">×</button>` : ''}
+                </span>
+              `;
+            }).join('');
+          })()}
+        </div>
+        <div style="display:flex; gap:6px; margin-top:7px;">
+          <input id="inputNewCourtName" class="form-input" placeholder="VD: Sân ${getCourtsList().length + 1}" />
+          <button class="btn btn-secondary btn-sm" id="btnAddCourt" style="white-space:nowrap;">+ Thêm sân</button>
+        </div>
+      </div>
+
+      <!-- Referees Roster -->
+      <div class="form-label" style="margin-bottom:5px;">👨‍⚖️ Danh sách Trọng tài (mỗi trọng tài có mã PIN riêng & sân phụ trách):</div>
+      <div class="ref-admin-list">
+        ${getRefereesList().length ? getRefereesList().map((ref) => {
+          const isAct = ref.active !== false;
+          return `
+            <div class="ref-admin-row ${isAct ? '' : 'is-disabled'}">
+              <div style="min-width:0; flex:1;">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <span style="font-weight:900; font-size:13px;">${esc(ref.name)}</span>
+                  <span class="badge badge-cyan">${esc(ref.court || 'Tất cả sân')}</span>
+                  ${!isAct ? '<span class="badge badge-danger">Tạm khóa</span>' : ''}
+                </div>
+                <div style="font-size:11px; color:var(--text-secondary); margin-top:2px;">
+                  PIN riêng: <b style="color:var(--accent-gold); letter-spacing:1px;">${esc(ref.pin || '—')}</b>${ref.phone ? ` • 📞 ${esc(ref.phone)}` : ''}
+                </div>
+              </div>
+              <div style="display:flex; gap:4px; flex-shrink:0;">
+                <button class="btn btn-secondary btn-sm" data-copy-ref-personal="${esc(ref.id)}" title="Copy link đăng nhập cho trọng tài này">📋</button>
+                <button class="btn btn-secondary btn-sm" data-edit-ref="${esc(ref.id)}" title="Sửa trọng tài">✏️</button>
+                <button class="btn btn-danger btn-sm" data-del-ref="${esc(ref.id)}" title="Xóa trọng tài">🗑️</button>
+              </div>
+            </div>
+          `;
+        }).join('') : `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:10px;">Chưa có trọng tài riêng. Nhấn "+ Thêm trọng tài" để phân công từng sân!</div>`}
+      </div>
+    </section>
+
     <!-- One-Click Tournament Automation Tools -->
     <section class="card">
       <h3 class="section-title" style="margin-bottom:8px; font-size:14px;">⚡ Tự động hóa giải đấu</h3>
@@ -1296,7 +1676,7 @@ function renderAdminDashboard() {
 
     <!-- Tournament Settings & PIN Management -->
     <section class="card">
-      <h3 class="section-title" style="margin-bottom:8px; font-size:14px;">🔧 Cài đặt giải & Mã PIN bảo mật</h3>
+      <h3 class="section-title" style="margin-bottom:8px; font-size:14px;">🔧 Cài đặt nhanh & Mã PIN chung</h3>
       <div style="display:flex; flex-direction:column; gap:8px;">
         <div class="form-group">
           <label class="form-label">Tên giải đấu</label>
@@ -1308,7 +1688,7 @@ function renderAdminDashboard() {
         </div>
         <div class="form-row">
           <div class="form-group">
-            <label class="form-label">PIN Trọng tài</label>
+            <label class="form-label">PIN Trọng tài (chung)</label>
             <input id="setRefPin" class="form-input" value="${esc(pins.refereePin)}" />
           </div>
           <div class="form-group">
@@ -1393,8 +1773,79 @@ function renderAdminDashboard() {
     `);
   });
 
+  document.getElementById('btnOpenTourMedia')?.addEventListener('click', openTournamentMediaModal);
+  document.getElementById('btnAddReferee')?.addEventListener('click', () => openRefereeEditorModal(null));
+
+  document.getElementById('btnAddCourt')?.addEventListener('click', async () => {
+    const inp = document.getElementById('inputNewCourtName');
+    const courts = getCourtsList();
+    const raw = (inp?.value || '').trim() || `Sân ${courts.length + 1}`;
+    if (courts.some((c) => c.toLowerCase() === raw.toLowerCase())) {
+      showToast(`"${raw}" đã tồn tại!`);
+      return;
+    }
+    store.courts = [...courts, raw];
+    await commitFullState(`Đã thêm ${raw}!`);
+    render();
+  });
+
+  mainEl.querySelectorAll('[data-del-court]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cName = btn.dataset.delCourt;
+      openConfirmModal({
+        title: 'Xóa sân khỏi danh sách',
+        message: `Xóa "${cName}" khỏi danh sách sân thi đấu? Các trận đã xếp lịch vẫn giữ nguyên dữ liệu.`,
+        confirmLabel: 'Xóa sân',
+        danger: true,
+        onConfirm: async () => {
+          store.courts = getCourtsList().filter((c) => c !== cName);
+          if (!store.courts.length) store.courts = ['Sân 1'];
+          await commitFullState(`Đã xóa ${cName}`);
+          render();
+        },
+      });
+    });
+  });
+
+  mainEl.querySelectorAll('[data-copy-ref-personal]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const ref = getRefereesList().find((r) => r.id === btn.dataset.copyRefPersonal);
+      if (!ref) return;
+      const personalUrl = dbQuery
+        ? `${baseUrl}?login=referee&ref=${encodeURIComponent(ref.id)}&${dbQuery}`
+        : `${baseUrl}?login=referee&ref=${encodeURIComponent(ref.id)}`;
+      const msg = `⚖️ Mời ${ref.name} điều hành ${ref.court || 'sân thi đấu'} — ${store.tournamentName}\n🔗 Link: ${personalUrl}\n🔑 Mã PIN riêng: ${ref.pin}`;
+      copyText(msg, `Đã copy link & PIN cho ${ref.name}!`);
+    });
+  });
+
+  mainEl.querySelectorAll('[data-edit-ref]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const ref = getRefereesList().find((r) => r.id === btn.dataset.editRef);
+      if (ref) openRefereeEditorModal(ref);
+    });
+  });
+
+  mainEl.querySelectorAll('[data-del-ref]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const ref = getRefereesList().find((r) => r.id === btn.dataset.delRef);
+      if (!ref) return;
+      openConfirmModal({
+        title: 'Xóa trọng tài',
+        message: `Xóa "${ref.name}" (${ref.court || 'Tất cả sân'}) khỏi tổ trọng tài?`,
+        confirmLabel: 'Xóa trọng tài',
+        danger: true,
+        onConfirm: async () => {
+          store.referees = getRefereesList().filter((r) => r.id !== ref.id);
+          await commitFullState(`Đã xóa ${ref.name}`);
+          render();
+        },
+      });
+    });
+  });
+
   document.getElementById('btnAutoRoundRobin')?.addEventListener('click', async () => {
-    const added = generateRoundRobinTies(store.teams, store.ties);
+    const added = generateRoundRobinTies(store.teams, store.ties, getCourtsList(), getRefereesList());
     if (!added.length) {
       showToast('Tất cả các cặp đấu vòng tròn của các bảng đã được tạo đầy đủ!');
       return;
@@ -1452,7 +1903,7 @@ function renderAdminDashboard() {
       try {
         const parsed = JSON.parse(reader.result);
         if (parsed && Array.isArray(parsed.teams) && Array.isArray(parsed.ties)) {
-          store = parsed;
+          store = normalizeStore(parsed);
           await commitFullState('Đã nhập dữ liệu giải thành công!');
           renderHeader();
           render();
@@ -2002,18 +2453,24 @@ function renderTeamsView() {
 
 // ==================== VIEW: OFFICIAL REGULATIONS ====================
 function renderRulesView() {
+  const showcaseHtml = renderTournamentShowcaseHtml(false);
   mainEl.innerHTML = `
-    <section class="card" style="display:flex; align-items:center; gap:12px;">
-      <img src="./assets/logo.jpg" alt="Logo Bính Dần" style="width:60px; height:60px; border-radius:14px; border:2px solid var(--accent-tiger); object-fit:cover;" />
-      <div>
-        <h2 style="margin:0; font-size:15.5px; color:var(--accent-tiger);">ĐIỀU LỆ ${esc(store.tournamentName)}</h2>
-        <p style="margin:3px 0 0; font-size:12px; color:var(--text-secondary);">
-          Luật Pickleball theo QĐ số 494/QĐ-TDTTVN (26/5/2025) • ${esc(store.ballInfo || 'Bóng thi đấu BTC công bố')}.
-        </p>
-      </div>
-    </section>
+    ${showcaseHtml || `
+      <section class="card" style="display:flex; align-items:center; gap:12px;">
+        <img src="${esc(getTournamentLogo())}" alt="Logo Giải" style="width:60px; height:60px; border-radius:14px; border:2px solid var(--accent-tiger); object-fit:cover;" />
+        <div>
+          <h2 style="margin:0; font-size:15.5px; color:var(--accent-tiger);">ĐIỀU LỆ ${esc(store.tournamentName)}</h2>
+          <p style="margin:3px 0 0; font-size:12px; color:var(--text-secondary);">
+            Luật Pickleball theo QĐ số 494/QĐ-TDTTVN (26/5/2025) • ${esc(store.ballInfo || 'Bóng thi đấu BTC công bố')}.
+          </p>
+        </div>
+      </section>
+    `}
 
     <section class="card">
+      <div style="font-size:12px; color:var(--text-secondary); margin-bottom:6px;">
+        ⚖️ Áp dụng Luật Pickleball theo QĐ số 494/QĐ-TDTTVN (26/5/2025) • Bóng thi đấu: <b style="color:var(--text-primary);">${esc(store.ballInfo || 'BTC công bố')}</b>
+      </div>
       <h3 class="section-title">V.1. Thể thức thi đấu đồng đội (4 trận đôi)</h3>
       <ul class="reg-list">
         <li>Mỗi lượt đối đầu gồm <span class="reg-highlight">04 trận đôi</span>: <b>Trận 1: Đôi Nữ</b> → <b>Trận 2: Đôi Nam</b> → <b>Trận 3: Đôi Nam Nữ 1</b> → <b>Trận 4: Đôi Nam Nữ 2</b>.</li>
@@ -2046,6 +2503,7 @@ function renderRulesView() {
       </ul>
     </section>
   `;
+  bindLightboxTriggers(mainEl);
 }
 
 // ==================== MODALS (TIMER, COIN, FORFEIT, LINEUP, TIE, TEAM) ====================
@@ -2291,7 +2749,7 @@ function openCoinTossModal(tie, mIdx) {
           <div class="coin-3d-viewport">
             <div class="tiger-coin-3d ${coinClass}" id="tigerCoin3D">
               <div class="coin-face coin-face-front">
-                <img src="./assets/logo.jpg" alt="Mặt Hổ Bính Dần" />
+                <img src="${esc(getTournamentLogo())}" alt="Mặt Logo Giải" />
               </div>
               <div class="coin-face coin-face-back">
                 ${Icons.pickleball(44)}
@@ -2642,7 +3100,378 @@ function openLineupModal(tie) {
   renderModalBody();
 }
 
+function openTournamentMediaModal() {
+  const info = JSON.parse(JSON.stringify(getTournamentInfo()));
+  let tourName = store.tournamentName || 'GIẢI BÍNH DẦN PICKLEBALL';
+  let ballInfo = store.ballInfo || '';
+  let activeMediaTab = 'info'; // 'info' | 'images'
+
+  const draw = () => {
+    openModal(`
+      <div class="modal-header">
+        <h3>🖼️ Thông Tin & Hình Ảnh Giải Đấu</h3>
+        <button class="close-modal-btn" data-close-modal>✕</button>
+      </div>
+
+      <div class="pill-tabs" style="margin-bottom:2px;">
+        <button class="pill-tab ${activeMediaTab === 'info' ? 'active' : ''}" id="tabMediaInfo">📋 Thông tin giải</button>
+        <button class="pill-tab ${activeMediaTab === 'images' ? 'active' : ''}" id="tabMediaImages">🖼️ Logo, Banner & Ảnh (${(info.gallery || []).length})</button>
+      </div>
+
+      ${activeMediaTab === 'info' ? `
+        <div class="form-group">
+          <label class="form-label">Tên giải đấu</label>
+          <input id="tmName" class="form-input" value="${esc(tourName)}" placeholder="VD: GIẢI BÍNH DẦN PICKLEBALL 2026" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Khẩu hiệu / Phụ đề ngắn</label>
+          <input id="tmSubtitle" class="form-input" value="${esc(info.subtitle || '')}" placeholder="VD: Giải đồng đội 4 trận đôi — Chuẩn QĐ 494" />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">📅 Thời gian tổ chức</label>
+            <input id="tmDate" class="form-input" value="${esc(info.dateText || '')}" placeholder="VD: 08:00 • Chủ nhật 15/12/2026" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">📍 Địa điểm / Cụm sân</label>
+            <input id="tmLocation" class="form-input" value="${esc(info.location || '')}" placeholder="VD: Cụm sân Pickleball Bính Dần" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">🏆 Đơn vị tổ chức / BTC</label>
+            <input id="tmOrganizer" class="form-input" value="${esc(info.organizer || '')}" placeholder="VD: CLB Pickleball Bính Dần" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">📞 Hotline / Liên hệ BTC</label>
+            <input id="tmContact" class="form-input" value="${esc(info.contact || '')}" placeholder="VD: 09xx.xxx.xxx (Zalo BTC)" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">🎾 Bóng thi đấu chính thức</label>
+          <input id="tmBall" class="form-input" value="${esc(ballInfo)}" placeholder="VD: Bóng 40 lỗ ngoài trời BTC cung cấp" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">📢 Giới thiệu / Thông báo nổi bật / Cơ cấu giải thưởng</label>
+          <textarea id="tmDesc" class="form-input form-textarea" rows="3" placeholder="Nhập thông báo lịch khai mạc, nhà tài trợ, cơ cấu giải thưởng...">${esc(info.description || '')}</textarea>
+        </div>
+      ` : `
+        <!-- Logo Section -->
+        <div class="card" style="padding:10px; display:flex; flex-direction:column; gap:8px;">
+          <div style="font-size:12px; font-weight:900; color:var(--accent-tiger);">1. Logo giải đấu (hiển thị trên thanh tiêu đề & đồng xu 3D)</div>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <img src="${esc(info.logoUrl || './assets/logo.jpg')}" alt="Logo preview" class="media-preview-logo" />
+            <div style="flex:1; display:flex; flex-direction:column; gap:6px;">
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary btn-sm" id="btnUploadLogo">📤 Chọn ảnh Logo</button>
+                ${info.logoUrl ? `<button type="button" class="btn btn-danger btn-sm" id="btnResetLogo">↩️ Mặc định</button>` : ''}
+              </div>
+              <input id="tmLogoUrl" class="form-input" value="${esc(info.logoUrl && !info.logoUrl.startsWith('data:') ? info.logoUrl : '')}" placeholder="Hoặc dán link ảnh Logo (https://...)" />
+            </div>
+          </div>
+          <input type="file" id="fileTourLogo" accept="image/*" style="display:none;" />
+        </div>
+
+        <!-- Banner Section -->
+        <div class="card" style="padding:10px; display:flex; flex-direction:column; gap:8px;">
+          <div style="font-size:12px; font-weight:900; color:var(--accent-gold);">2. Ảnh bìa / Banner giải đấu (hiển thị cho Khán giả & Điều lệ)</div>
+          ${info.bannerUrl ? `<img src="${esc(info.bannerUrl)}" alt="Banner preview" class="media-preview-banner" />` : `<div class="media-empty-slot">Chưa có ảnh bìa Banner</div>`}
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" id="btnUploadBanner">📤 Tải ảnh Banner</button>
+            ${info.bannerUrl ? `<button type="button" class="btn btn-danger btn-sm" id="btnClearBanner">🗑️ Xóa Banner</button>` : ''}
+          </div>
+          <input id="tmBannerUrl" class="form-input" value="${esc(info.bannerUrl && !info.bannerUrl.startsWith('data:') ? info.bannerUrl : '')}" placeholder="Hoặc dán link ảnh Banner (https://...)" />
+          <input type="file" id="fileTourBanner" accept="image/*" style="display:none;" />
+        </div>
+
+        <!-- Gallery Section -->
+        <div class="card" style="padding:10px; display:flex; flex-direction:column; gap:8px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+            <span style="font-size:12px; font-weight:900; color:var(--accent-cyan);">3. Thư viện ảnh giải đấu (${(info.gallery || []).length})</span>
+            <button type="button" class="btn btn-primary btn-sm" id="btnUploadGallery">+ Thêm ảnh từ máy</button>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <input id="tmGalleryUrl" class="form-input" placeholder="Hoặc dán link ảnh (https://...)..." />
+            <button type="button" class="btn btn-secondary btn-sm" id="btnAddGalleryUrl" style="white-space:nowrap;">+ Link</button>
+          </div>
+          <input type="file" id="fileTourGallery" accept="image/*" multiple style="display:none;" />
+
+          <div class="media-gallery-editor">
+            ${(info.gallery || []).length ? info.gallery.map((img, idx) => `
+              <div class="media-gal-card">
+                <img src="${esc(img.url)}" alt="Ảnh ${idx + 1}" />
+                <input class="form-input media-gal-cap-inp" data-gal-cap="${idx}" value="${esc(img.caption || '')}" placeholder="Chú thích ảnh..." />
+                <button type="button" class="media-gal-del" data-gal-del="${idx}" title="Xóa ảnh">✕</button>
+              </div>
+            `).join('') : `<div style="font-size:11.5px; color:var(--text-muted); text-align:center; padding:8px;">Chưa có ảnh trong thư viện. Thêm ảnh sân đấu, sơ đồ, nhà tài trợ hoặc ảnh khai mạc!</div>`}
+          </div>
+        </div>
+      `}
+
+      <div class="form-row">
+        <button class="btn btn-secondary" data-close-modal>Hủy</button>
+        <button class="btn btn-emerald" id="btnSaveTourMedia">💾 Lưu Thông Tin & Ảnh</button>
+      </div>
+    `, 'modal-wide-landscape');
+
+    const syncCurrentTabFields = () => {
+      if (activeMediaTab === 'info') {
+        tourName = document.getElementById('tmName')?.value.trim() || tourName;
+        info.subtitle = document.getElementById('tmSubtitle')?.value.trim() || '';
+        info.dateText = document.getElementById('tmDate')?.value.trim() || '';
+        info.location = document.getElementById('tmLocation')?.value.trim() || '';
+        info.organizer = document.getElementById('tmOrganizer')?.value.trim() || '';
+        info.contact = document.getElementById('tmContact')?.value.trim() || '';
+        ballInfo = document.getElementById('tmBall')?.value.trim() || '';
+        info.description = document.getElementById('tmDesc')?.value.trim() || '';
+      } else {
+        const logoUrlInp = document.getElementById('tmLogoUrl')?.value.trim();
+        if (logoUrlInp) info.logoUrl = logoUrlInp;
+        const bannerUrlInp = document.getElementById('tmBannerUrl')?.value.trim();
+        if (bannerUrlInp) info.bannerUrl = bannerUrlInp;
+        modalRoot.querySelectorAll('[data-gal-cap]').forEach((el) => {
+          const i = Number(el.dataset.galCap);
+          if (info.gallery[i]) info.gallery[i].caption = el.value.trim();
+        });
+      }
+    };
+
+    document.getElementById('tabMediaInfo')?.addEventListener('click', () => {
+      syncCurrentTabFields();
+      activeMediaTab = 'info';
+      draw();
+    });
+    document.getElementById('tabMediaImages')?.addEventListener('click', () => {
+      syncCurrentTabFields();
+      activeMediaTab = 'images';
+      draw();
+    });
+
+    document.getElementById('btnUploadLogo')?.addEventListener('click', () => document.getElementById('fileTourLogo')?.click());
+    document.getElementById('fileTourLogo')?.addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        syncCurrentTabFields();
+        info.logoUrl = await compressImageFile(f, { maxW: 256, maxH: 256, quality: 0.84 });
+        draw();
+        showToast('Đã tải Logo mới — nhớ bấm Lưu!');
+      } catch (err) {
+        showToast(`⚠️ ${err.message}`);
+      }
+    });
+    document.getElementById('btnResetLogo')?.addEventListener('click', () => {
+      syncCurrentTabFields();
+      info.logoUrl = '';
+      draw();
+    });
+
+    document.getElementById('btnUploadBanner')?.addEventListener('click', () => document.getElementById('fileTourBanner')?.click());
+    document.getElementById('fileTourBanner')?.addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        syncCurrentTabFields();
+        info.bannerUrl = await compressImageFile(f, { maxW: 1080, maxH: 540, quality: 0.78 });
+        draw();
+        showToast('Đã tải ảnh Banner — nhớ bấm Lưu!');
+      } catch (err) {
+        showToast(`⚠️ ${err.message}`);
+      }
+    });
+    document.getElementById('btnClearBanner')?.addEventListener('click', () => {
+      syncCurrentTabFields();
+      info.bannerUrl = '';
+      draw();
+    });
+
+    document.getElementById('btnUploadGallery')?.addEventListener('click', () => document.getElementById('fileTourGallery')?.click());
+    document.getElementById('fileTourGallery')?.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      syncCurrentTabFields();
+      let added = 0;
+      for (const f of files.slice(0, 8)) {
+        try {
+          const dataUrl = await compressImageFile(f, { maxW: 960, maxH: 720, quality: 0.76 });
+          info.gallery.push({
+            id: uid('img'),
+            url: dataUrl,
+            caption: f.name.replace(/\.[^.]+$/, ''),
+            uploadedAt: new Date().toISOString(),
+          });
+          added += 1;
+        } catch (_) {}
+      }
+      draw();
+      if (added) showToast(`Đã thêm ${added} ảnh vào thư viện!`);
+    });
+
+    document.getElementById('btnAddGalleryUrl')?.addEventListener('click', () => {
+      syncCurrentTabFields();
+      const url = document.getElementById('tmGalleryUrl')?.value.trim();
+      if (!url || !/^https?:\/\//i.test(url)) {
+        showToast('Vui lòng dán link ảnh bắt đầu bằng https://');
+        return;
+      }
+      info.gallery.push({
+        id: uid('img'),
+        url,
+        caption: '',
+        uploadedAt: new Date().toISOString(),
+      });
+      draw();
+    });
+
+    modalRoot.querySelectorAll('[data-gal-del]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        syncCurrentTabFields();
+        info.gallery.splice(Number(btn.dataset.galDel), 1);
+        draw();
+      });
+    });
+
+    document.getElementById('btnSaveTourMedia')?.addEventListener('click', async () => {
+      syncCurrentTabFields();
+      store.tournamentName = tourName || 'GIẢI BÍNH DẦN PICKLEBALL';
+      store.ballInfo = ballInfo;
+      store.tournamentInfo = info;
+      closeModal();
+      await commitFullState('Đã lưu thông tin & hình ảnh giải đấu!');
+      renderHeader();
+      render();
+    });
+  };
+
+  draw();
+}
+
+function openRefereeEditorModal(existingRef = null) {
+  const isNew = !existingRef;
+  const courts = getCourtsList();
+  const usedPins = new Set([
+    String(store.pins?.adminPin || '8888'),
+    String(store.pins?.refereePin || '1111'),
+    ...getRefereesList().filter((r) => !existingRef || r.id !== existingRef.id).map((r) => String(r.pin || '')),
+  ]);
+
+  const generateUniquePin = () => {
+    for (let i = 1; i <= 99; i++) {
+      const candidate = String(1100 + i);
+      if (!usedPins.has(candidate)) return candidate;
+    }
+    return String(Math.floor(2000 + Math.random() * 7900));
+  };
+
+  const draft = existingRef
+    ? JSON.parse(JSON.stringify(existingRef))
+    : {
+        id: uid('ref'),
+        name: '',
+        pin: generateUniquePin(),
+        court: courts[getRefereesList().length % courts.length] || 'Sân 1',
+        phone: '',
+        active: true,
+      };
+
+  const draw = (errMsg = '') => {
+    const courtOpts = [
+      ...courts.map((c) => `<option value="${esc(c)}" ${draft.court === c ? 'selected' : ''}>${esc(c)}</option>`),
+      `<option value="Tất cả sân" ${draft.court === 'Tất cả sân' || !draft.court ? 'selected' : ''}>Tất cả sân (Trọng tài lưu động)</option>`,
+    ].join('');
+
+    openModal(`
+      <div class="modal-header">
+        <h3>${Icons.whistle(18)} ${isNew ? 'Thêm Trọng Tài Sân Mới' : 'Chỉnh Sửa Trọng Tài'}</h3>
+        <button class="close-modal-btn" data-close-modal>✕</button>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Họ tên trọng tài</label>
+        <input id="edRefName" class="form-input" value="${esc(draft.name)}" placeholder="VD: TT. Nguyễn Văn Bình" />
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Sân phụ trách</label>
+          <select id="edRefCourt" class="form-select">${courtOpts}</select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Trạng thái</label>
+          <select id="edRefActive" class="form-select">
+            <option value="1" ${draft.active !== false ? 'selected' : ''}>🟢 Đang hoạt động</option>
+            <option value="0" ${draft.active === false ? 'selected' : ''}>🔒 Tạm khóa</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Mã PIN đăng nhập riêng</label>
+          <div style="display:flex; gap:5px;">
+            <input id="edRefPin" class="form-input" inputmode="numeric" maxlength="8" value="${esc(draft.pin)}" placeholder="VD: 1105" />
+            <button type="button" class="btn btn-secondary btn-sm" id="btnGenRefPin" title="Tạo mã PIN ngẫu nhiên">🎲</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">SĐT / Ghi chú (tùy chọn)</label>
+          <input id="edRefPhone" class="form-input" value="${esc(draft.phone || '')}" placeholder="VD: 09xx..." />
+        </div>
+      </div>
+
+      ${errMsg ? `<div class="validation-box error">${esc(errMsg)}</div>` : ''}
+
+      <div class="form-row">
+        <button class="btn btn-secondary" data-close-modal>Hủy</button>
+        <button class="btn btn-emerald" id="btnSaveReferee">💾 Lưu trọng tài</button>
+      </div>
+    `);
+
+    document.getElementById('btnGenRefPin')?.addEventListener('click', () => {
+      const inp = document.getElementById('edRefPin');
+      if (inp) inp.value = String(Math.floor(1200 + Math.random() * 8700));
+    });
+
+    document.getElementById('btnSaveReferee')?.addEventListener('click', async () => {
+      draft.name = document.getElementById('edRefName').value.trim();
+      draft.court = document.getElementById('edRefCourt').value;
+      draft.active = document.getElementById('edRefActive').value === '1';
+      draft.pin = document.getElementById('edRefPin').value.trim();
+      draft.phone = document.getElementById('edRefPhone').value.trim();
+
+      if (!draft.name) {
+        draw('Vui lòng nhập họ tên trọng tài!');
+        return;
+      }
+      if (!draft.pin || draft.pin.length < 3) {
+        draw('Mã PIN riêng cần tối thiểu 3 ký tự số!');
+        return;
+      }
+      if (usedPins.has(draft.pin)) {
+        draw(`Mã PIN "${draft.pin}" đã trùng với Admin hoặc trọng tài khác. Hãy chọn PIN khác!`);
+        return;
+      }
+
+      const list = getRefereesList();
+      if (isNew) {
+        list.push(draft);
+      } else {
+        const idx = list.findIndex((r) => r.id === draft.id);
+        if (idx !== -1) list[idx] = draft;
+      }
+      store.referees = list;
+      closeModal();
+      await commitFullState(isNew ? `Đã thêm trọng tài ${draft.name} (${draft.court})!` : `Đã cập nhật ${draft.name}!`);
+      render();
+    });
+  };
+
+  draw();
+}
+
 function openEditTieMetaModal(tie) {
+  const courts = getCourtsList();
+  const refs = getRefereesList().filter((r) => r.active !== false);
   openModal(`
     <div class="modal-header">
       <h3>${Icons.paddle(18)} Phân Sân & Trọng Tài</h3>
@@ -2655,11 +3484,17 @@ function openEditTieMetaModal(tie) {
     <div class="form-row">
       <div class="form-group">
         <label class="form-label">Sân thi đấu</label>
-        <input id="edTieCourt" class="form-input" value="${esc(tie.courtName)}" />
+        <input id="edTieCourt" class="form-input" list="dlCourtsEdit" value="${esc(tie.courtName)}" />
+        <datalist id="dlCourtsEdit">
+          ${courts.map((c) => `<option value="${esc(c)}"></option>`).join('')}
+        </datalist>
       </div>
       <div class="form-group">
         <label class="form-label">Trọng tài phụ trách</label>
-        <input id="edTieRef" class="form-input" value="${esc(tie.refereeName || '')}" />
+        <input id="edTieRef" class="form-input" list="dlRefsEdit" value="${esc(tie.refereeName || '')}" />
+        <datalist id="dlRefsEdit">
+          ${refs.map((r) => `<option value="${esc(r.name)}">${esc(r.court || '')}</option>`).join('')}
+        </datalist>
       </div>
     </div>
     <button class="btn btn-emerald" id="btnSaveTieMeta">💾 Lưu phân công</button>
@@ -2716,6 +3551,8 @@ function openCreateTieModal() {
     showToast('Cần ít nhất 2 đội để tạo lượt đối đầu!');
     return;
   }
+  const courts = getCourtsList();
+  const refs = getRefereesList().filter((r) => r.active !== false);
   const teamOpts = store.teams.map((t) => `<option value="${t.id}">${esc(t.name)} (Bảng ${esc(t.group)})</option>`).join('');
   openModal(`
     <div class="modal-header">
@@ -2732,7 +3569,10 @@ function openCreateTieModal() {
       </div>
       <div class="form-group">
         <label class="form-label">Sân thi đấu</label>
-        <input id="newTieCourt" class="form-input" value="Sân 1" />
+        <input id="newTieCourt" class="form-input" list="dlCourtsNew" value="${esc(courts[0] || 'Sân 1')}" />
+        <datalist id="dlCourtsNew">
+          ${courts.map((c) => `<option value="${esc(c)}"></option>`).join('')}
+        </datalist>
       </div>
     </div>
     <div class="form-row">
@@ -2742,7 +3582,10 @@ function openCreateTieModal() {
       </div>
       <div class="form-group">
         <label class="form-label">Trọng tài sân</label>
-        <input id="newTieRef" class="form-input" value="Trọng tài chính" />
+        <input id="newTieRef" class="form-input" list="dlRefsNew" value="${esc(refs[0]?.name || 'Trọng tài chính')}" />
+        <datalist id="dlRefsNew">
+          ${refs.map((r) => `<option value="${esc(r.name)}">${esc(r.court || '')}</option>`).join('')}
+        </datalist>
       </div>
     </div>
     <div class="form-row">
@@ -2925,9 +3768,8 @@ function switchTab(tab) {
 }
 
 function render() {
-  const isLockedView = activeTab === 'referee' || activeTab === 'live';
-  mainEl.classList.toggle('viewport-locked', isLockedView);
-  document.body.classList.toggle('has-locked-view', isLockedView);
+  mainEl.classList.remove('viewport-locked');
+  document.body.classList.remove('has-locked-view');
 
   if (activeTab === 'live') renderSpectatorLiveView();
   else if (activeTab === 'referee') renderRefereeView();
@@ -2970,11 +3812,12 @@ async function boot() {
     render();
   }
 
-  // Optional direct login prompt via URL ?login=referee or ?login=admin
+  // Optional direct login prompt via URL ?login=referee(&ref=...) or ?login=admin
   const params = new URLSearchParams(window.location.search);
   const loginHint = params.get('login');
+  const refHintId = params.get('ref') || '';
   if ((loginHint === 'referee' || loginHint === 'admin') && auth.role === 'viewer') {
-    openPinLoginModal(loginHint);
+    openPinLoginModal(loginHint, refHintId);
   }
 }
 

@@ -37,6 +37,13 @@ DEFAULT_PINS = {
     "refereePin": "1111",
 }
 
+DEFAULT_REFEREES = [
+    {"id": "ref_1", "name": "TT. Nguyễn Văn An", "pin": "1101", "court": "Sân 1", "phone": "", "active": True},
+    {"id": "ref_2", "name": "TT. Trần Minh Quân", "pin": "1102", "court": "Sân 2", "phone": "", "active": True},
+    {"id": "ref_3", "name": "TT. Lê Quốc Huy", "pin": "1103", "court": "Sân 3", "phone": "", "active": True},
+    {"id": "ref_4", "name": "TT. Phạm Thu Trang", "pin": "1104", "court": "Sân 4", "phone": "", "active": True},
+]
+
 
 def load_disk_state():
     global server_state
@@ -44,6 +51,8 @@ def load_disk_state():
         try:
             with open(DATA_FILE, "r", encoding="utf-8") as f:
                 server_state = json.load(f)
+                if isinstance(server_state, dict) and "referees" not in server_state:
+                    server_state["referees"] = [dict(r) for r in DEFAULT_REFEREES]
                 return server_state
         except Exception as exc:
             print(f"[WARN] Could not read {DATA_FILE}: {exc}")
@@ -58,6 +67,8 @@ def save_disk_state(data):
         else:
             data["pins"].setdefault("adminPin", DEFAULT_PINS["adminPin"])
             data["pins"].setdefault("refereePin", DEFAULT_PINS["refereePin"])
+        if "referees" not in data or not isinstance(data["referees"], list):
+            data["referees"] = [dict(r) for r in DEFAULT_REFEREES]
         server_state = data
         state_version += 1
         server_state["_version"] = state_version
@@ -74,8 +85,15 @@ def get_public_state(include_pins=False):
         if server_state is None:
             return None
         copy = json.loads(json.dumps(server_state))
-        if not include_pins and "pins" in copy:
-            del copy["pins"]
+        if not include_pins:
+            if "pins" in copy:
+                del copy["pins"]
+            if isinstance(copy.get("referees"), list):
+                copy["referees"] = [
+                    {k: v for k, v in r.items() if k != "pin"}
+                    for r in copy["referees"]
+                    if isinstance(r, dict)
+                ]
         return copy
 
 
@@ -89,13 +107,36 @@ def get_pins():
         return dict(DEFAULT_PINS)
 
 
+def find_referee_by_pin(pin_str):
+    with state_lock:
+        if not server_state or not isinstance(server_state.get("referees"), list):
+            return None
+        for r in server_state["referees"]:
+            if not isinstance(r, dict):
+                continue
+            if r.get("active", True) is False:
+                continue
+            if str(r.get("pin", "")).strip() == pin_str and pin_str:
+                return {
+                    "id": r.get("id", ""),
+                    "name": r.get("name", "Trọng tài"),
+                    "court": r.get("court", ""),
+                    "phone": r.get("phone", ""),
+                }
+        return None
+
+
 def verify_role_pin(role, pin):
     pins = get_pins()
     pin_str = str(pin or "").strip()
+    if not pin_str:
+        return False
     if role == "admin":
         return pin_str == pins["adminPin"]
     if role == "referee":
-        return pin_str == pins["refereePin"] or pin_str == pins["adminPin"]
+        if pin_str == pins["refereePin"] or pin_str == pins["adminPin"]:
+            return True
+        return find_referee_by_pin(pin_str) is not None
     return False
 
 
@@ -255,12 +296,13 @@ class BinhDanHandler(BaseHTTPRequestHandler):
 
         if path == "/api/auth":
             role = body.get("role")
-            pin = body.get("pin", "")
+            pin = str(body.get("pin", "")).strip()
             if role not in ("admin", "referee"):
                 return self._send_json(400, {"ok": False, "error": "Invalid role"})
             if verify_role_pin(role, pin):
-                return self._send_json(200, {"ok": True, "role": role})
-            return self._send_json(401, {"ok": False, "error": "Sai mã PIN!"})
+                matched_ref = find_referee_by_pin(pin) if role == "referee" else None
+                return self._send_json(200, {"ok": True, "role": role, "referee": matched_ref})
+            return self._send_json(401, {"ok": False, "error": "Sai mã PIN! Vui lòng kiểm tra lại."})
 
         if path == "/api/init":
             # Bootstrap initial sample state if server has no data yet
