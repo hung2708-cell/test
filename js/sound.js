@@ -85,4 +85,20 @@ export const SoundFX = {
     if (!this.enabled) return;
     playTone(440, 0.07, 'sine', 0.1, 0);
   },
+
+  coinSpin() {
+    vibrate([20, 40, 20, 40, 35]);
+    if (!this.enabled) return;
+    playTone(1320, 0.06, 'sine', 0.12, 0);
+    playTone(1760, 0.06, 'sine', 0.12, 0.09);
+    playTone(2093, 0.07, 'sine', 0.12, 0.18);
+    playTone(1568, 0.08, 'sine', 0.13, 0.28);
+  },
+
+  coinLand() {
+    vibrate([45, 30, 75]);
+    if (!this.enabled) return;
+    playTone(1046, 0.1, 'triangle', 0.18, 0);
+    playTone(1568, 0.18, 'triangle', 0.18, 0.08);
+  },
 };

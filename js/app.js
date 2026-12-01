@@ -25,6 +25,8 @@ import {
 
 import { summarizeTie, computeGroupStandings } from './standings.js';
 import { renderCourt25D } from './court25d.js';
+import { renderBracketView } from './bracket.js';
+import { Icons } from './icons.js';
 import { SoundFX } from './sound.js';
 import {
   loadLocalStore,
@@ -50,27 +52,28 @@ let auth = loadAuthSession(); // { role: 'viewer' | 'referee' | 'admin', pin: ''
 
 const ROLE_TABS = {
   viewer: [
-    { id: 'live', icon: '🔴', label: 'Trực tiếp' },
-    { id: 'schedule', icon: '🎾', label: 'Lịch đấu' },
-    { id: 'standings', icon: '🏆', label: 'BXH' },
-    { id: 'rules', icon: '📜', label: 'Điều lệ' },
+    { id: 'live', icon: () => Icons.liveCourt(21), label: 'Trực tiếp' },
+    { id: 'schedule', icon: () => Icons.paddle(21), label: 'Lịch đấu' },
+    { id: 'standings', icon: () => Icons.bracket(20), label: 'BXH & Cây' },
+    { id: 'rules', icon: () => Icons.rules(20), label: 'Điều lệ' },
   ],
   referee: [
-    { id: 'referee', icon: '⚖️', label: 'Bắt trận' },
-    { id: 'schedule', icon: '🎾', label: 'Lịch sân' },
-    { id: 'standings', icon: '🏆', label: 'BXH' },
-    { id: 'rules', icon: '📜', label: 'Điều lệ' },
+    { id: 'referee', icon: () => Icons.whistle(21), label: 'Bắt trận' },
+    { id: 'schedule', icon: () => Icons.paddle(21), label: 'Lịch sân' },
+    { id: 'standings', icon: () => Icons.bracket(20), label: 'BXH & Cây' },
+    { id: 'rules', icon: () => Icons.rules(20), label: 'Điều lệ' },
   ],
   admin: [
-    { id: 'admin', icon: '⚙️', label: 'Quản trị' },
-    { id: 'referee', icon: '⚖️', label: 'Trọng tài' },
-    { id: 'schedule', icon: '🎾', label: 'Lịch & Sân' },
-    { id: 'standings', icon: '🏆', label: 'BXH' },
-    { id: 'teams', icon: '👥', label: 'Đội & VĐV' },
+    { id: 'admin', icon: () => Icons.admin(21), label: 'Quản trị' },
+    { id: 'referee', icon: () => Icons.whistle(21), label: 'Trọng tài' },
+    { id: 'schedule', icon: () => Icons.paddle(21), label: 'Lịch & Sân' },
+    { id: 'standings', icon: () => Icons.bracket(20), label: 'BXH & Cây' },
+    { id: 'teams', icon: () => Icons.teams(21), label: 'Đội & VĐV' },
   ],
 };
 
 let activeTab = ROLE_TABS[auth.role][0].id;
+let standingsSubTab = 'table'; // 'table' | 'bracket'
 let scheduleFilter = 'all'; // 'all' | 'live' | 'group' | 'knockout'
 let scheduleTeamFilter = '';
 let showEventLog = false;
@@ -209,9 +212,10 @@ async function commitLineupChange(tie) {
 function applyPreferences() {
   document.body.classList.toggle('outdoor-mode', Boolean(prefs.outdoorMode));
   btnOutdoor.classList.toggle('active', Boolean(prefs.outdoorMode));
+  btnOutdoor.innerHTML = Icons.sun(17);
   SoundFX.enabled = prefs.soundEnabled !== false;
   btnSound.classList.toggle('active', SoundFX.enabled);
-  btnSound.querySelector('.icon').textContent = SoundFX.enabled ? '🔊' : '🔇';
+  btnSound.innerHTML = Icons.volume(SoundFX.enabled, 17);
 }
 
 function renderHeader() {
@@ -225,16 +229,16 @@ function renderHeader() {
   if (auth.role === 'admin') {
     headerSubEl.textContent = 'Quản trị BTC • Toàn quyền quản lý';
     btnRoleAuth.classList.add('role-admin');
-    btnRoleAuth.innerHTML = `<span class="icon">👑</span><span class="lbl">Admin</span>`;
+    btnRoleAuth.innerHTML = `${Icons.admin(16)}<span class="lbl">Admin</span>`;
     btnSound.classList.remove('hidden');
   } else if (auth.role === 'referee') {
     headerSubEl.textContent = 'Trọng tài • Điều hành trận đấu';
     btnRoleAuth.classList.add('role-referee');
-    btnRoleAuth.innerHTML = `<span class="icon">⚖️</span><span class="lbl">Trọng tài</span>`;
+    btnRoleAuth.innerHTML = `${Icons.whistle(16)}<span class="lbl">Trọng tài</span>`;
     btnSound.classList.remove('hidden');
   } else {
-    headerSubEl.textContent = 'Khán giả • Xem trực tiếp, Lịch & BXH';
-    btnRoleAuth.innerHTML = `<span class="icon">🔑</span><span class="lbl">Đăng nhập</span>`;
+    headerSubEl.textContent = 'Khán giả • Trực tiếp, Lịch & Sơ đồ cây';
+    btnRoleAuth.innerHTML = `${Icons.key(15)}<span class="lbl">Đăng nhập</span>`;
     btnSound.classList.add('hidden');
   }
 }
@@ -247,7 +251,7 @@ function renderBottomNav() {
   bottomNavEl.classList.toggle('cols-5', tabs.length === 5);
   bottomNavEl.innerHTML = tabs.map((t) => `
     <button class="nav-item ${activeTab === t.id ? 'active' : ''}" data-tab="${t.id}">
-      <span class="nav-icon">${t.icon}</span>
+      <span class="nav-icon">${typeof t.icon === 'function' ? t.icon() : t.icon}</span>
       <span class="nav-label">${t.label}</span>
     </button>
   `).join('');
@@ -310,21 +314,21 @@ function openPinLoginModal(initialRole = 'referee') {
   const draw = (errMsg = '') => {
     openModal(`
       <div class="modal-header">
-        <h3>🔑 Đăng Nhập Ban Tổ Chức / Trọng Tài</h3>
+        <h3>${Icons.key(18)} Đăng Nhập Ban Tổ Chức / Trọng Tài</h3>
         <button class="close-modal-btn" data-close-modal>✕</button>
       </div>
       <p style="margin:0; font-size:12.5px; color:var(--text-secondary);">
-        Khán giả không cần đăng nhập để xem trực tiếp, lịch đấu và bảng xếp hạng. Chọn vai trò điều hành:
+        Khán giả không cần đăng nhập để xem trực tiếp, lịch đấu, bảng xếp hạng & sơ đồ cây. Chọn vai trò điều hành:
       </p>
 
       <div class="role-choice-grid">
         <button class="role-choice-card ${selectedRole === 'referee' ? 'selected' : ''}" id="pickRoleRef">
-          <span style="font-size:26px;">⚖️</span>
+          <span style="color:var(--accent-cyan);">${Icons.whistle(28)}</span>
           <span style="font-weight:900; font-size:13.5px;">Trọng tài</span>
           <span style="font-size:11px; color:var(--text-secondary);">Chấm điểm sân 2.5D</span>
         </button>
         <button class="role-choice-card ${selectedRole === 'admin' ? 'selected' : ''}" id="pickRoleAdmin">
-          <span style="font-size:26px;">👑</span>
+          <span style="color:var(--accent-tiger);">${Icons.admin(28)}</span>
           <span style="font-weight:900; font-size:13.5px;">Admin BTC</span>
           <span style="font-size:11px; color:var(--text-secondary);">Quản lý toàn giải</span>
         </button>
@@ -499,7 +503,7 @@ function renderScoreboardSection(tie, mIdx, readOnly = false) {
           <span class="team-score-name" style="color:${leftTeam.color}">${esc(leftTeam.shortName)}</span>
           <div class="score-number">${leftScore}</div>
           <span class="team-serve-status ${match.servingTeam === leftKey ? 'serving' : 'receiving'}">
-            ${match.servingTeam === leftKey ? (isDoubles ? `🟡 GIAO #${match.serverNumber}` : '🟡 GIAO') : '🔵 ĐỠ BÓNG'}
+            ${match.servingTeam === leftKey ? `${Icons.pickleball(12)} ${isDoubles ? `GIAO #${match.serverNumber}` : 'GIAO'}` : 'ĐỠ BÓNG'}
           </span>
           <div class="timeout-dots" title="Hội ý còn lại">
             <span>Hội ý:</span> ${renderTimeoutDots(leftTimeouts)}
@@ -517,7 +521,7 @@ function renderScoreboardSection(tie, mIdx, readOnly = false) {
           <span class="team-score-name" style="color:${rightTeam.color}">${esc(rightTeam.shortName)}</span>
           <div class="score-number">${rightScore}</div>
           <span class="team-serve-status ${match.servingTeam === rightKey ? 'serving' : 'receiving'}">
-            ${match.servingTeam === rightKey ? (isDoubles ? `🟡 GIAO #${match.serverNumber}` : '🟡 GIAO') : '🔵 ĐỠ BÓNG'}
+            ${match.servingTeam === rightKey ? `${Icons.pickleball(12)} ${isDoubles ? `GIAO #${match.serverNumber}` : 'GIAO'}` : 'ĐỠ BÓNG'}
           </span>
           <div class="timeout-dots" title="Hội ý còn lại">
             <span>Hội ý:</span> ${renderTimeoutDots(rightTimeouts)}
@@ -825,14 +829,14 @@ function renderRefereeView() {
         <span><i class="legend-dot receiver"></i>Người Đỡ: <b>${esc(pos.receiver.name)}</b></span>
       </div>
       <div class="court-quick-tools">
+        <button class="mini-chip-btn" id="btnCoinToss" style="border-color:rgba(251,191,36,0.55); color:var(--accent-gold);">${Icons.coin(14)} Tung xu Hổ</button>
         ${isDoubles ? `
-          <button class="mini-chip-btn" id="btnSwapLeft">⇄ Đổi chỗ ${esc(leftTeam.shortName)}</button>
-          <button class="mini-chip-btn" id="btnSwapRight">⇄ Đổi chỗ ${esc(rightTeam.shortName)}</button>
+          <button class="mini-chip-btn" id="btnSwapLeft">${Icons.swap(13)} ${esc(leftTeam.shortName)}</button>
+          <button class="mini-chip-btn" id="btnSwapRight">${Icons.swap(13)} ${esc(rightTeam.shortName)}</button>
         ` : ''}
-        <button class="mini-chip-btn" id="btnManualFlip">🔄 Lật sân</button>
+        <button class="mini-chip-btn" id="btnManualFlip">${Icons.swap(13)} Lật sân</button>
         ${isAtZero ? `
-          <button class="mini-chip-btn" id="btnSwitchFirstServer">🎯 Đổi giao đầu</button>
-          <button class="mini-chip-btn" id="btnCoinToss">🪙 Tung xu</button>
+          <button class="mini-chip-btn" id="btnSwitchFirstServer">${Icons.pickleball(13)} Đổi giao đầu</button>
         ` : ''}
       </div>
     </section>
@@ -863,19 +867,19 @@ function renderRefereeView() {
 
     <div class="ref-utility-grid">
       <button class="util-btn" id="btnUndo" ${!match.history?.length ? 'disabled' : ''}>
-        <span class="u-ico">↩️</span>
+        <span class="u-ico">${Icons.undo(18)}</span>
         <span>Hoàn tác (${match.history?.length || 0})</span>
       </button>
       <button class="util-btn" id="btnTimeoutModal">
-        <span class="u-ico">⏱️</span>
+        <span class="u-ico">${Icons.timer(18)}</span>
         <span>Hội ý / 10s</span>
       </button>
       <button class="util-btn" id="btnForfeitMatch" ${match.status === 'finished' ? 'disabled' : ''}>
-        <span class="u-ico">🏳️</span>
+        <span class="u-ico">${Icons.flag(17)}</span>
         <span>Bỏ cuộc</span>
       </button>
       <button class="util-btn" id="btnToggleLog">
-        <span class="u-ico">📋</span>
+        <span class="u-ico">${Icons.log(17)}</span>
         <span>Nhật ký (${match.events?.length || 0})</span>
       </button>
     </div>
@@ -1398,8 +1402,11 @@ function renderScheduleView() {
 
   mainEl.innerHTML = `
     <div class="section-header">
-      <h2 class="section-title">🎾 ${isAdmin() ? 'Quản Lý Lịch & Sân' : 'Lịch Thi Đấu & Kết Quả'} (${filtered.length})</h2>
-      ${isAdmin() ? `<button class="btn btn-primary btn-sm" id="btnAddTie">+ Tạo cặp đấu</button>` : ''}
+      <h2 class="section-title">${Icons.paddle(19)} ${isAdmin() ? 'Quản Lý Lịch & Sân' : 'Lịch Thi Đấu & Kết Quả'} (${filtered.length})</h2>
+      <div style="display:flex; gap:6px;">
+        <button class="btn btn-secondary btn-sm" id="btnQuickBracketFromSched">${Icons.bracket(14)} Sơ đồ cây</button>
+        ${isAdmin() ? `<button class="btn btn-primary btn-sm" id="btnAddTie">+ Tạo cặp</button>` : ''}
+      </div>
     </div>
 
     <div class="filter-pills">
@@ -1417,6 +1424,10 @@ function renderScheduleView() {
   `;
 
   document.getElementById('btnAddTie')?.addEventListener('click', openCreateTieModal);
+  document.getElementById('btnQuickBracketFromSched')?.addEventListener('click', () => {
+    standingsSubTab = 'bracket';
+    switchTab('standings');
+  });
   document.getElementById('selectTeamFilter')?.addEventListener('change', (e) => {
     scheduleTeamFilter = e.target.value;
     render();
@@ -1537,6 +1548,46 @@ async function generateSemiFinalsFromStandings() {
 function renderStandingsView() {
   const uniqueGroups = [...new Set(store.teams.map((t) => t.group))].sort();
 
+  const subTabsHtml = `
+    <div class="segmented-tabs">
+      <button class="seg-btn ${standingsSubTab === 'table' ? 'active' : ''}" id="btnSubTabTable">
+        ${Icons.trophy(16)} Bảng xếp hạng
+      </button>
+      <button class="seg-btn ${standingsSubTab === 'bracket' ? 'active' : ''}" id="btnSubTabBracket">
+        ${Icons.bracket(16)} Sơ đồ cây
+      </button>
+    </div>
+  `;
+
+  if (standingsSubTab === 'bracket') {
+    mainEl.innerHTML = `
+      ${subTabsHtml}
+      ${renderBracketView({ store, isAdmin: isAdmin() })}
+    `;
+
+    document.getElementById('btnSubTabTable')?.addEventListener('click', () => { standingsSubTab = 'table'; render(); });
+    document.getElementById('btnSubTabBracket')?.addEventListener('click', () => { standingsSubTab = 'bracket'; render(); });
+
+    mainEl.querySelectorAll('[data-bracket-tie]').forEach((nodeEl) => {
+      nodeEl.addEventListener('click', () => {
+        const tieId = nodeEl.dataset.bracketTie;
+        const tie = store.ties.find((t) => t.id === tieId);
+        if (!tie) return;
+        prefs.activeTieId = tie.id;
+        const liveIdx = tie.matches.findIndex((m) => m.status === 'live');
+        const sum = summarizeTie(tie);
+        const nextUnfin = tie.matches.findIndex((m, i) => (i < 4 || sum.needsDecider) && m.status !== 'finished');
+        prefs.activeMatchIdx = liveIdx !== -1 ? liveIdx : (nextUnfin !== -1 ? nextUnfin : 0);
+        saveLocalPrefs(prefs);
+        switchTab(isRefereeOrAdmin() ? 'referee' : 'live');
+      });
+    });
+
+    document.getElementById('btnBracketGenSemis')?.addEventListener('click', generateSemiFinalsFromStandings);
+    document.getElementById('btnBracketGenFinal')?.addEventListener('click', generateFinalAndThirdFromSemis);
+    return;
+  }
+
   const tablesHtml = uniqueGroups.map((g) => {
     const gTeams = store.teams.filter((t) => t.group === g);
     const rows = computeGroupStandings(gTeams, store.ties, store.drawOrder || {});
@@ -1544,7 +1595,7 @@ function renderStandingsView() {
     return `
       <section class="card">
         <div class="section-header">
-          <h3 class="section-title">🏆 Bảng ${esc(g)}</h3>
+          <h3 class="section-title">${Icons.trophy(17)} Bảng ${esc(g)}</h3>
           ${isAdmin() ? `<button class="btn btn-secondary btn-sm" data-draw-group="${esc(g)}">🎲 Bốc thăm</button>` : `<span class="badge badge-emerald">Top 2 đi tiếp</span>`}
         </div>
         <div class="standings-table-wrap">
@@ -1586,8 +1637,10 @@ function renderStandingsView() {
   }).join('');
 
   mainEl.innerHTML = `
+    ${subTabsHtml}
+
     <div class="section-header">
-      <h2 class="section-title">🏆 Bảng Xếp Hạng</h2>
+      <h2 class="section-title">${Icons.trophy(18)} Bảng Xếp Hạng Vòng Bảng</h2>
       ${isAdmin() && uniqueGroups.length >= 2 ? `<button class="btn btn-primary btn-sm" id="btnGenSemis">⚡ Tạo Bán kết</button>` : ''}
     </div>
 
@@ -1598,6 +1651,9 @@ function renderStandingsView() {
 
     ${tablesHtml || `<div class="card" style="text-align:center; color:var(--text-secondary);">Chưa có bảng đấu nào.</div>`}
   `;
+
+  document.getElementById('btnSubTabTable')?.addEventListener('click', () => { standingsSubTab = 'table'; render(); });
+  document.getElementById('btnSubTabBracket')?.addEventListener('click', () => { standingsSubTab = 'bracket'; render(); });
 
   if (isAdmin()) {
     mainEl.querySelectorAll('[data-draw-group]').forEach((btn) => {
@@ -1613,6 +1669,50 @@ function renderStandingsView() {
     });
     document.getElementById('btnGenSemis')?.addEventListener('click', generateSemiFinalsFromStandings);
   }
+}
+
+async function generateFinalAndThirdFromSemis() {
+  const koTies = store.ties.filter((t) => t.stage === 'knockout');
+  const sf1 = koTies.find((t) => (t.roundLabel || '').toLowerCase().includes('bán kết 1')) || koTies[0];
+  const sf2 = koTies.find((t) => (t.roundLabel || '').toLowerCase().includes('bán kết 2')) || koTies[1];
+  if (!sf1 || !sf2) {
+    showToast('Cần có đủ 2 trận Bán kết trước!');
+    return;
+  }
+  const s1 = summarizeTie(sf1);
+  const s2 = summarizeTie(sf2);
+  if (!s1.winner || !s2.winner) {
+    showToast('Chờ cả 2 trận Bán kết hoàn tất để tạo Chung kết!');
+    return;
+  }
+  const win1 = getTeam(s1.winner === 'A' ? sf1.teamAId : sf1.teamBId);
+  const lose1 = getTeam(s1.winner === 'A' ? sf1.teamBId : sf1.teamAId);
+  const win2 = getTeam(s2.winner === 'A' ? sf2.teamAId : sf2.teamBId);
+  const lose2 = getTeam(s2.winner === 'A' ? sf2.teamBId : sf2.teamAId);
+
+  const finalTie = createTie({
+    stage: 'knockout',
+    roundLabel: 'Chung kết',
+    group: 'KO',
+    courtName: 'Sân 1 (Trung tâm)',
+    teamAId: win1.id,
+    teamBId: win2.id,
+    teamA: win1,
+    teamB: win2,
+  });
+  const thirdTie = createTie({
+    stage: 'knockout',
+    roundLabel: 'Tranh Hạng 3',
+    group: 'KO',
+    courtName: 'Sân 2',
+    teamAId: lose1.id,
+    teamBId: lose2.id,
+    teamA: lose1,
+    teamB: lose2,
+  });
+  store.ties.unshift(finalTie, thirdTie);
+  await commitFullState('Đã tạo trận Chung kết & Tranh Hạng 3 trên Sơ đồ cây!');
+  render();
 }
 
 // ==================== VIEW: TEAMS & ATHLETES (ADMIN ONLY) ====================
@@ -1807,44 +1907,298 @@ function openTimerModal(tie, mIdx) {
 function openCoinTossModal(tie, mIdx) {
   const teamA = getTeam(tie.teamAId);
   const teamB = getTeam(tie.teamBId);
-  const winnerKey = Math.random() < 0.5 ? 'A' : 'B';
-  const winnerTeam = winnerKey === 'A' ? teamA : teamB;
 
-  SoundFX.point();
-  openModal(`
-    <div class="modal-header">
-      <h3>🪙 Tung Đồng Xu Chọn Quyền</h3>
-      <button class="close-modal-btn" data-close-modal>✕</button>
-    </div>
-    <div class="coin-result">
-      <div style="font-size:36px;">🪙</div>
-      <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">Đội thắng tung xu:</div>
-      <div style="font-size:20px; font-weight:900; color:${winnerTeam.color}; margin:4px 0 8px;">${esc(winnerTeam.name)}</div>
-    </div>
-    <div class="form-row">
-      <button class="btn btn-primary" id="btnWinnerServes">${esc(winnerTeam.shortName)} Giao Trước</button>
-      <button class="btn btn-secondary" id="btnOtherServes">${esc((winnerKey === 'A' ? teamB : teamA).shortName)} Giao Trước</button>
-    </div>
-    <button class="btn btn-secondary" id="btnTossAgain">🔄 Tung lại</button>
-  `);
+  // State machine for official Pickleball coin toss
+  // phase: 'ready' | 'spinning' | 'winner_pick' | 'loser_pick' | 'confirm'
+  let phase = 'ready';
+  let tigerTeam = 'A'; // Which team holds the Tiger Logo face (the other holds Pickleball face)
+  let landedFace = 'tiger'; // 'tiger' | 'ball'
+  let winnerKey = null; // 'A' | 'B'
+  let loserKey = null;
+  let winnerChoice = null; // 'serve' | 'left' | 'right'
+  let chosenLeftTeam = tie.matches[mIdx].leftSideTeam || 'A';
+  let chosenServingTeam = tie.matches[mIdx].servingTeam || 'A';
 
-  document.getElementById('btnWinnerServes')?.addEventListener('click', async () => {
-    tie.matches[mIdx] = setStartingServer(tie.matches[mIdx], winnerKey);
-    closeModal();
-    render();
-    await commitMatchChange(tie, mIdx);
-    showToast(`${winnerTeam.shortName} giao bóng trước`);
-  });
+  const getTeamObj = (k) => (k === 'A' ? teamA : teamB);
 
-  document.getElementById('btnOtherServes')?.addEventListener('click', async () => {
-    const other = winnerKey === 'A' ? 'B' : 'A';
-    tie.matches[mIdx] = setStartingServer(tie.matches[mIdx], other);
-    closeModal();
-    render();
-    await commitMatchChange(tie, mIdx);
-  });
+  const renderCoinModal = () => {
+    const ballTeam = tigerTeam === 'A' ? 'B' : 'A';
+    const winnerObj = winnerKey ? getTeamObj(winnerKey) : null;
+    const loserObj = loserKey ? getTeamObj(loserKey) : null;
 
-  document.getElementById('btnTossAgain')?.addEventListener('click', () => openCoinTossModal(tie, mIdx));
+    let coinClass = '';
+    if (phase === 'spinning') {
+      coinClass = landedFace === 'tiger' ? 'spinning-tiger' : 'spinning-ball';
+    } else if (phase !== 'ready' && landedFace === 'ball') {
+      coinClass = 'show-ball';
+    }
+
+    let stepContentHtml = '';
+    if (phase === 'ready') {
+      stepContentHtml = `
+        <div class="coin-step-box">
+          <div style="font-size:12px; color:var(--text-secondary); text-align:center;">
+            Phân mặt đồng xu trước khi tung (nhấn nút giữa để đổi mặt):
+          </div>
+          <div class="coin-mapping-row">
+            <div class="coin-team-pill">
+              <div style="font-size:10px; color:var(--accent-gold);">MẶT HỔ BÍNH DẦN</div>
+              <div style="color:${getTeamObj(tigerTeam).color}; margin-top:2px;">${esc(getTeamObj(tigerTeam).shortName)}</div>
+            </div>
+            <button class="btn btn-secondary btn-sm" id="btnSwapCoinFace" title="Đổi mặt chọn">${Icons.swap(15)}</button>
+            <div class="coin-team-pill">
+              <div style="font-size:10px; color:var(--accent-cyan);">MẶT BÓNG PICK</div>
+              <div style="color:${getTeamObj(ballTeam).color}; margin-top:2px;">${esc(getTeamObj(ballTeam).shortName)}</div>
+            </div>
+          </div>
+          <button class="btn btn-primary" id="btnSpinTigerCoin" style="padding:12px; font-size:14.5px;">
+            ${Icons.coin(18)} TUNG ĐỒNG XU CON HỔ
+          </button>
+        </div>
+      `;
+    } else if (phase === 'spinning') {
+      stepContentHtml = `
+        <div class="coin-step-box" style="text-align:center; padding:16px;">
+          <div style="font-size:14px; font-weight:900; color:var(--accent-gold);">Đang tung đồng xu Hổ Bính Dần...</div>
+          <div style="font-size:11.5px; color:var(--text-secondary);">Đội thắng sẽ được quyền chọn trước!</div>
+        </div>
+      `;
+    } else if (phase === 'winner_pick') {
+      stepContentHtml = `
+        <div class="coin-step-box">
+          <div style="text-align:center;">
+            <span class="badge badge-amber">KẾT QUẢ: ${landedFace === 'tiger' ? 'MẶT HỔ BÍNH DẦN' : 'MẶT BÓNG PICKLEBALL'}</span>
+            <div style="font-size:16px; font-weight:950; color:${winnerObj.color}; margin-top:6px;">
+              ${esc(winnerObj.shortName)} THẮNG TUNG XU — CHỌN TRƯỚC!
+            </div>
+            <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">
+              Bước 1/2: Chọn <b>Giao bóng trước</b> hoặc chọn <b>Sân Trái / Sân Phải</b>:
+            </div>
+          </div>
+          <div class="coin-choice-grid-3">
+            <button class="coin-choice-btn" id="btnPickLeft">
+              <span style="font-size:18px;">⬅️</span>
+              <span>Chọn Sân Trái</span>
+            </button>
+            <button class="coin-choice-btn" id="btnPickBall" style="border-color:rgba(251,191,36,0.55);">
+              <span style="color:var(--accent-gold);">${Icons.pickleball(22)}</span>
+              <span>Chọn Bóng (Giao trước)</span>
+            </button>
+            <button class="coin-choice-btn" id="btnPickRight">
+              <span style="font-size:18px;">➡️</span>
+              <span>Chọn Sân Phải</span>
+            </button>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btnRetossCoin">🔄 Tung lại đồng xu</button>
+        </div>
+      `;
+    } else if (phase === 'loser_pick') {
+      const winnerPickedCourt = winnerChoice === 'left' || winnerChoice === 'right';
+      stepContentHtml = `
+        <div class="coin-step-box">
+          <div style="text-align:center;">
+            <span class="badge badge-emerald">
+              ${esc(winnerObj.shortName)} đã chọn: ${winnerChoice === 'serve' ? 'Giao bóng trước' : winnerChoice === 'left' ? 'Sân Trái' : 'Sân Phải'}
+            </span>
+            <div style="font-size:15px; font-weight:900; color:${loserObj.color}; margin-top:6px;">
+              Bước 2/2: ${esc(loserObj.shortName)} chọn phần còn lại
+            </div>
+          </div>
+          ${winnerPickedCourt ? `
+            <div class="form-row">
+              <button class="coin-choice-btn" id="btnLoserServe" style="border-color:rgba(251,191,36,0.55);">
+                <span style="color:var(--accent-gold);">${Icons.pickleball(22)}</span>
+                <span>${esc(loserObj.shortName)} Giao trước</span>
+              </button>
+              <button class="coin-choice-btn" id="btnLoserReceive">
+                <span style="color:var(--accent-cyan);">${Icons.paddle(22)}</span>
+                <span>${esc(loserObj.shortName)} Đỡ trước</span>
+              </button>
+            </div>
+          ` : `
+            <div class="form-row">
+              <button class="coin-choice-btn" id="btnLoserLeft">
+                <span style="font-size:18px;">⬅️</span>
+                <span>${esc(loserObj.shortName)} Sân Trái</span>
+              </button>
+              <button class="coin-choice-btn" id="btnLoserRight">
+                <span style="font-size:18px;">➡️</span>
+                <span>${esc(loserObj.shortName)} Sân Phải</span>
+              </button>
+            </div>
+          `}
+          <button class="btn btn-secondary btn-sm" id="btnBackWinnerPick">← Chọn lại cho ${esc(winnerObj.shortName)}</button>
+        </div>
+      `;
+    } else if (phase === 'confirm') {
+      const leftTeamObj = getTeamObj(chosenLeftTeam);
+      const rightTeamObj = getTeamObj(chosenLeftTeam === 'A' ? 'B' : 'A');
+      const serveTeamObj = getTeamObj(chosenServingTeam);
+      stepContentHtml = `
+        <div class="coin-step-box">
+          <div style="text-align:center; font-size:13.5px; font-weight:900; color:var(--accent-emerald);">
+            ✅ Hoàn tất chọn sân & quyền giao bóng!
+          </div>
+          <div class="coin-summary-bar">
+            <div>⬅️ Sân Trái: <span style="color:${leftTeamObj.color}">${esc(leftTeamObj.shortName)}</span></div>
+            <div style="text-align:right;">Sân Phải: <span style="color:${rightTeamObj.color}">${esc(rightTeamObj.shortName)}</span> ➡️</div>
+          </div>
+          <div style="text-align:center; padding:8px; border-radius:10px; background:rgba(245,158,11,0.16); border:1px solid rgba(251,191,36,0.45); font-size:12.5px; font-weight:900;">
+            ${Icons.pickleball(16)} Giao bóng trước (0-0-2): <span style="color:${serveTeamObj.color}">${esc(serveTeamObj.shortName)}</span>
+          </div>
+          <div class="form-row">
+            <button class="btn btn-secondary btn-sm" id="btnBackWinnerPick">← Sửa lại</button>
+            <button class="btn btn-emerald" id="btnApplyCoinResult">Áp dụng lên Sân 2.5D</button>
+          </div>
+        </div>
+      `;
+    }
+
+    openModal(`
+      <div class="modal-header">
+        <h3>${Icons.coin(20)} Bốc Thăm Đồng Xu Hổ Bính Dần</h3>
+        <button class="close-modal-btn" data-close-modal>✕</button>
+      </div>
+
+      <div class="coin-stage">
+        <div class="coin-3d-viewport">
+          <div class="tiger-coin-3d ${coinClass}" id="tigerCoin3D">
+            <div class="coin-face coin-face-front">
+              <img src="./assets/logo.jpg" alt="Mặt Hổ Bính Dần" />
+            </div>
+            <div class="coin-face coin-face-back">
+              ${Icons.pickleball(44)}
+              <span class="coin-back-title">BÍNH DẦN</span>
+            </div>
+          </div>
+        </div>
+        <div style="font-size:11px; font-weight:800; color:var(--text-secondary);">
+          Mặt trước: Logo Hổ Bính Dần • Mặt sau: Bóng Pickleball 40 lỗ
+        </div>
+      </div>
+
+      ${stepContentHtml}
+    `);
+
+    // Bind handlers per phase
+    document.getElementById('btnSwapCoinFace')?.addEventListener('click', () => {
+      tigerTeam = tigerTeam === 'A' ? 'B' : 'A';
+      SoundFX.undo();
+      renderCoinModal();
+    });
+
+    document.getElementById('btnSpinTigerCoin')?.addEventListener('click', () => {
+      landedFace = Math.random() < 0.5 ? 'tiger' : 'ball';
+      winnerKey = landedFace === 'tiger' ? tigerTeam : (tigerTeam === 'A' ? 'B' : 'A');
+      loserKey = winnerKey === 'A' ? 'B' : 'A';
+      phase = 'spinning';
+      SoundFX.coinSpin();
+      renderCoinModal();
+
+      setTimeout(() => {
+        if (modalRoot.classList.contains('hidden')) return;
+        phase = 'winner_pick';
+        SoundFX.coinLand();
+        renderCoinModal();
+      }, 1260);
+    });
+
+    document.getElementById('btnRetossCoin')?.addEventListener('click', () => {
+      phase = 'ready';
+      winnerChoice = null;
+      renderCoinModal();
+    });
+
+    document.getElementById('btnBackWinnerPick')?.addEventListener('click', () => {
+      phase = 'winner_pick';
+      winnerChoice = null;
+      renderCoinModal();
+    });
+
+    // Step 2: Winner picks first
+    document.getElementById('btnPickBall')?.addEventListener('click', () => {
+      winnerChoice = 'serve';
+      chosenServingTeam = winnerKey;
+      phase = 'loser_pick';
+      SoundFX.point();
+      renderCoinModal();
+    });
+
+    document.getElementById('btnPickLeft')?.addEventListener('click', () => {
+      winnerChoice = 'left';
+      chosenLeftTeam = winnerKey;
+      phase = 'loser_pick';
+      SoundFX.point();
+      renderCoinModal();
+    });
+
+    document.getElementById('btnPickRight')?.addEventListener('click', () => {
+      winnerChoice = 'right';
+      chosenLeftTeam = loserKey; // Winner on Right => Loser on Left
+      phase = 'loser_pick';
+      SoundFX.point();
+      renderCoinModal();
+    });
+
+    // Step 3: Loser picks remaining right
+    document.getElementById('btnLoserServe')?.addEventListener('click', () => {
+      chosenServingTeam = loserKey;
+      phase = 'confirm';
+      SoundFX.point();
+      renderCoinModal();
+    });
+
+    document.getElementById('btnLoserReceive')?.addEventListener('click', () => {
+      chosenServingTeam = winnerKey;
+      phase = 'confirm';
+      SoundFX.point();
+      renderCoinModal();
+    });
+
+    document.getElementById('btnLoserLeft')?.addEventListener('click', () => {
+      chosenLeftTeam = loserKey;
+      phase = 'confirm';
+      SoundFX.point();
+      renderCoinModal();
+    });
+
+    document.getElementById('btnLoserRight')?.addEventListener('click', () => {
+      chosenLeftTeam = winnerKey; // Loser on Right => Winner on Left
+      phase = 'confirm';
+      SoundFX.point();
+      renderCoinModal();
+    });
+
+    document.getElementById('btnApplyCoinResult')?.addEventListener('click', async () => {
+      let nextMatch = tie.matches[mIdx];
+      nextMatch = {
+        ...nextMatch,
+        leftSideTeam: chosenLeftTeam,
+      };
+      if (nextMatch.scoreA === 0 && nextMatch.scoreB === 0) {
+        nextMatch = setStartingServer(nextMatch, chosenServingTeam);
+      } else {
+        nextMatch.servingTeam = chosenServingTeam;
+      }
+      nextMatch.events = [
+        {
+          time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+          type: 'setup',
+          callout: getScoreCallout(nextMatch),
+          text: `Tung xu Hổ: ${getTeamObj(winnerKey).shortName} thắng • Sân trái: ${getTeamObj(chosenLeftTeam).shortName} • Giao trước: ${getTeamObj(chosenServingTeam).shortName}`,
+        },
+        ...(nextMatch.events || []),
+      ];
+      tie.matches[mIdx] = nextMatch;
+      SoundFX.whistle();
+      closeModal();
+      render();
+      await commitMatchChange(tie, mIdx);
+      showToast(`Đã áp dụng tung xu: ${getTeamObj(chosenServingTeam).shortName} giao trước!`);
+    });
+  };
+
+  renderCoinModal();
 }
 
 function openForfeitModal(tie, mIdx) {

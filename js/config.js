@@ -9,4 +9,4 @@
  * 4. Để trống "" nếu chỉ muốn chạy cục bộ (localStorage) hoặc chạy bằng server.py.
  */
 
-export const FIREBASE_DB_URL = "https://binhdan-pickleball-default-rtdb.asia-southeast1.firebasedatabase.app";
+export const FIREBASE_DB_URL = "";
