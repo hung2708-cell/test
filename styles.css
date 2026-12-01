@@ -2886,95 +2886,13 @@ body.has-locked-view {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+
 /* ==========================================================================
-   PATCH: TỐI ƯU SÂN TRỌNG TÀI MOBILE + KHÁN GIẢ TO RÕ + ĐỒNG BỘ POPUP
+   PATCH V2: SÂN TRỌNG TÀI TỰ CO GIÃN MOBILE (KHÔNG KHÓA) + KHÁN GIẢ TO RÕ + POPUP ĐỒNG BỘ
    ========================================================================== */
 
-/* 1. SÂN TRỌNG TÀI VỪA KHÍT MÀN HÌNH ĐIỆN THOẠI (KHÔNG TRÀN, KHÔNG BỊ BÓP NHỎ) */
-.main-content.viewport-locked {
-  height: calc(100dvh - var(--header-height) - var(--nav-height) - var(--safe-bottom));
-  padding: 5px 6px;
-  overflow: hidden;
-}
-
-.play-grid-shell {
-  grid-template-rows: auto minmax(150px, 1fr) auto;
-  gap: 5px;
-}
-
-.play-area-court {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 4px 4px 5px;
-  min-height: 0;
-}
-
-.court-svg-wrap {
-  flex: 1 1 auto;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* Gỡ bỏ giới hạn max-height cứng 240px để sân tự giãn tối đa theo màn hình điện thoại */
-.play-area-court .court-25d-svg {
-  width: 100% !important;
-  height: 100% !important;
-  max-height: none !important;
-  object-fit: contain;
-}
-
-/* Nút bấm trọng tài gọn gàng hơn trên màn hình dọc để nhường diện tích cho sân */
-.viewport-locked .ref-big-btn {
-  min-height: clamp(48px, 6.8dvh, 60px);
-  padding: 5px 8px;
-}
-
-/* 2. PHẦN KHÁN GIẢ XEM (SPECTATOR VIEW) TO, RÕ NÉT, DỄ NHÌN TỪ XA */
-.spec-grid-shell {
-  grid-template-rows: auto minmax(210px, 1.35fr) auto !important;
-  gap: 8px;
-}
-
-/* Phóng to bảng điểm & tên đội ở chế độ khán giả */
-.spec-grid-shell .scoreboard-card {
-  padding: 10px 10px 9px;
-}
-
-.spec-grid-shell .team-score-name {
-  font-size: clamp(14px, 4.2vw, 18px);
-  font-weight: 950;
-}
-
-.spec-grid-shell .score-number {
-  font-size: clamp(42px, 12vw, 62px) !important;
-  line-height: 0.95;
-  margin: 2px 0;
-}
-
-.spec-grid-shell .callout-value {
-  font-size: clamp(18px, 5vw, 24px) !important;
-  padding: 5px 12px;
-}
-
-.spec-grid-shell .team-serve-status {
-  font-size: 11px;
-  padding: 3px 9px;
-}
-
-/* Tên VĐV trên sân ở màn hình khán giả to rõ hơn */
-.spec-grid-shell .court-player-token text {
-  font-weight: 800;
-}
-/* ==========================================================================
-   PATCH: GỠ KHÓA MÀN HÌNH (CUỘN TỰ NHIÊN) + TỰ CO GIÃN THEO MÀN HÌNH + POPUP ĐỒNG BỘ
-   ========================================================================== */
-
-/* 1. GỠ BỎ HOÀN TOÀN KHÓA MÀN HÌNH (UNLOCK VIEWPORT) */
+/* 1. GỠ KHÓA MÀN HÌNH — CUỘN TỰ NHIÊN TRÊN MỌI THIẾT BỊ */
 body.has-locked-view {
   overflow-y: auto !important;
   overflow-x: hidden !important;
@@ -3010,7 +2928,7 @@ body.has-locked-view {
   overflow: visible !important;
 }
 
-/* 2. SÂN 2.5D TỰ CO GIÃN ĐÚNG TỶ LỆ THEO BỀ NGANG MÀN HÌNH ĐIỆN THOẠI */
+/* 2. SÂN TRỌNG TÀI TỰ CO GIÃN ĐÚNG TỶ LỆ THEO CHIỀU RỘNG MÀN HÌNH ĐIỆN THOẠI */
 .play-area-court {
   padding: 6px 6px 8px !important;
 }
@@ -3022,7 +2940,6 @@ body.has-locked-view {
   overflow: visible;
 }
 
-/* SVG tự co giãn tỷ lệ 640:340 theo chiều rộng màn hình (100% width, auto height) */
 .court-25d-svg,
 .play-area-court .court-25d-svg {
   width: 100% !important;
@@ -3032,7 +2949,18 @@ body.has-locked-view {
   display: block;
 }
 
-/* Màn hình ngang (Landscape) trên điện thoại/tablet: chia 2 cột cạnh nhau, vẫn cuộn mượt */
+/* Giữ các nút công cụ trên sân gọn gàng, xuống dòng hợp lý trên điện thoại nhỏ */
+.viewport-locked .court-quick-tools {
+  flex-wrap: wrap !important;
+  justify-content: center !important;
+  overflow: visible !important;
+}
+
+.viewport-locked .scoreboard-meta {
+  flex-wrap: wrap !important;
+}
+
+/* Màn hình ngang (Landscape) trên điện thoại/tablet/TV: chia 2 cột cạnh nhau */
 @media (orientation: landscape) and (min-width: 560px) {
   .play-grid-shell,
   .spec-grid-shell {
@@ -3051,7 +2979,7 @@ body.has-locked-view {
   }
 }
 
-/* 3. PHẦN KHÁN GIẢ XEM (SPECTATOR VIEW) TO, RÕ NÉT */
+/* 3. PHẦN KHÁN GIẢ XEM (SPECTATOR VIEW) TO, RÕ NÉT, DỄ NHÌN TỪ XA */
 .spec-grid-shell .scoreboard-card {
   padding: 12px 10px;
 }
@@ -3154,4 +3082,3 @@ body.outdoor-mode .modal-backdrop {
   border-color: var(--accent-tiger) !important;
   box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.22);
 }
-
