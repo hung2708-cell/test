@@ -25,7 +25,7 @@ import {
 
 import { summarizeTie, computeGroupStandings } from './standings.js';
 import { renderCourt25D } from './court25d.js';
-import { renderBracketView } from './bracket.js';
+import { renderBracketView, syncBracketProgression, getCourtAvailability } from './bracket.js';
 import { Icons } from './icons.js';
 import { SoundFX } from './sound.js';
 import {
@@ -74,6 +74,7 @@ const ROLE_TABS = {
 
 let activeTab = ROLE_TABS[auth.role][0].id;
 let standingsSubTab = 'table'; // 'table' | 'bracket'
+let bracketSeriesFilter = 'all'; // 'all' | 'A' | 'B'
 let scheduleFilter = 'all'; // 'all' | 'live' | 'group' | 'knockout'
 let scheduleTeamFilter = '';
 let showEventLog = false;
@@ -176,8 +177,153 @@ function closeModal() {
 function openModal(html) {
   modalRoot.innerHTML = `<div class="modal-sheet">${html}</div>`;
   modalRoot.classList.remove('hidden');
-  const closeBtn = modalRoot.querySelector('[data-close-modal]');
-  if (closeBtn) closeBtn.addEventListener('click', closeModal);
+  modalRoot.querySelectorAll('[data-close-modal]').forEach((btn) => {
+    btn.addEventListener('click', closeModal);
+  });
+}
+
+/**
+ * Unified App-Styled Confirmation Popup (replaces native browser confirm())
+ */
+function openConfirmModal({
+  title = 'Xác nhận thao tác',
+  message = '',
+  confirmLabel = 'Xác nhận',
+  cancelLabel = 'Hủy',
+  danger = false,
+  onConfirm,
+}) {
+  openModal(`
+    <div class="modal-header">
+      <h3>${danger ? Icons.flag(18) : Icons.admin(18)} ${esc(title)}</h3>
+      <button class="close-modal-btn" data-close-modal>✕</button>
+    </div>
+    <p style="margin:0; font-size:13px; color:var(--text-secondary); line-height:1.5;">${esc(message)}</p>
+    <div class="form-row">
+      <button class="btn btn-secondary" data-close-modal>${esc(cancelLabel)}</button>
+      <button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" id="btnConfirmModalOk">${esc(confirmLabel)}</button>
+    </div>
+  `);
+  document.getElementById('btnConfirmModalOk')?.addEventListener('click', async () => {
+    closeModal();
+    if (onConfirm) await onConfirm();
+  });
+}
+
+/**
+ * Run automatic Group -> Serie A/B & Semi -> Final progression after match/tie finishes.
+ */
+async function checkAndRunAutoProgression() {
+  const { createdTies } = syncBracketProgression(store);
+  if (!createdTies.length) return;
+
+  await commitFullState('');
+  render();
+
+  const namesHtml = createdTies.map((t) => {
+    const tA = getTeam(t.teamAId);
+    const tB = getTeam(t.teamBId);
+    return `
+      <div class="event-row" style="align-items:center;">
+        <span><b>${esc(t.roundLabel)}</b>: ${esc(tA.shortName)} vs ${esc(tB.shortName)}</span>
+        <span class="badge badge-emerald">${esc(t.courtName)}</span>
+      </div>
+    `;
+  }).join('');
+
+  openModal(`
+    <div class="modal-header">
+      <h3>${Icons.bracket(19)} Tự Động Chuyển Nhánh Serie A & B!</h3>
+      <button class="close-modal-btn" data-close-modal>✕</button>
+    </div>
+    <p style="margin:0; font-size:12.5px; color:var(--text-secondary);">
+      Trận đấu vừa kết thúc đã hoàn tất vòng đấu! Hệ thống tự động chuyển đội và bố trí sân trống sẵn sàng thi đấu ngay:
+    </p>
+    <div style="display:flex; flex-direction:column; gap:5px;">
+      ${namesHtml}
+    </div>
+    <div class="form-row">
+      <button class="btn btn-secondary" data-close-modal>Đóng</button>
+      <button class="btn btn-primary" id="btnGotoNewBracket">${Icons.bracket(15)} Xem Sơ đồ cây</button>
+    </div>
+  `);
+
+  document.getElementById('btnGotoNewBracket')?.addEventListener('click', () => {
+    closeModal();
+    standingsSubTab = 'bracket';
+    switchTab('standings');
+  });
+}
+
+/**
+ * Popup to confirm free court and immediately start a ready Serie A / Serie B match.
+ */
+function openStartBracketMatchModal(tie) {
+  const teamA = getTeam(tie.teamAId);
+  const teamB = getTeam(tie.teamBId);
+  const { allCourts, freeCourts } = getCourtAvailability(store);
+  let selectedCourt = freeCourts.includes(tie.courtName) ? tie.courtName : (freeCourts[0] || tie.courtName || allCourts[0]);
+
+  const draw = () => {
+    openModal(`
+      <div class="modal-header">
+        <h3>${Icons.whistle(19)} Vào Thi Đấu — ${esc(tie.roundLabel)}</h3>
+        <button class="close-modal-btn" data-close-modal>✕</button>
+      </div>
+      <div class="card" style="text-align:center; padding:10px;">
+        <div style="font-size:14px; font-weight:900;">
+          <span style="color:${teamA.color}">${esc(teamA.shortName)}</span>
+          <span style="color:var(--text-muted); margin:0 6px;">VS</span>
+          <span style="color:${teamB.color}">${esc(teamB.shortName)}</span>
+        </div>
+        <div style="font-size:11.5px; color:var(--text-secondary); margin-top:3px;">
+          Đủ 2 đội sau khi kết thúc vòng trước • Thể thức Loại trực tiếp (15đ, 14-14 max 18, 2-2 Đơn QĐ 21đ)
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Chọn sân thi đấu (${freeCourts.length} sân đang trống):</label>
+        <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:6px;">
+          ${allCourts.map((c) => {
+            const isFree = freeCourts.includes(c);
+            const isSel = selectedCourt === c;
+            return `
+              <button class="coin-choice-btn ${isSel ? 'active' : ''}" data-pick-court="${esc(c)}" style="flex-direction:row; justify-content:space-between; padding:9px 10px;">
+                <span>${esc(c)}</span>
+                <span class="badge ${isFree ? 'badge-emerald' : 'badge-danger'}" style="font-size:9.5px;">${isFree ? 'Trống' : 'Đang đấu'}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+      <div class="form-row">
+        <button class="btn btn-secondary" id="btnStartWithLineup">📝 Đăng ký đội hình trước</button>
+        <button class="btn btn-emerald" id="btnStartNowOnCourt">${Icons.whistle(15)} Vào sân ngay</button>
+      </div>
+    `);
+
+    modalRoot.querySelectorAll('[data-pick-court]').forEach((b) => {
+      b.addEventListener('click', () => {
+        selectedCourt = b.dataset.pickCourt;
+        draw();
+      });
+    });
+
+    const launchTie = async (openLineupAfter = false) => {
+      tie.courtName = selectedCourt;
+      prefs.activeTieId = tie.id;
+      prefs.activeMatchIdx = 0;
+      saveLocalPrefs(prefs);
+      closeModal();
+      await commitFullState(`Đã đưa trận vào ${selectedCourt}!`);
+      switchTab('referee');
+      if (openLineupAfter) openLineupModal(tie);
+    };
+
+    document.getElementById('btnStartNowOnCourt')?.addEventListener('click', () => launchTie(false));
+    document.getElementById('btnStartWithLineup')?.addEventListener('click', () => launchTie(true));
+  };
+
+  draw();
 }
 
 modalRoot.addEventListener('click', (e) => {
@@ -906,9 +1052,13 @@ function renderRefereeView() {
   `;
 
   const updateMatch = async (newState) => {
+    const wasFinished = tie.matches[mIdx].status === 'finished';
     tie.matches[mIdx] = newState;
     render();
     await commitMatchChange(tie, mIdx);
+    if (!wasFinished && newState.status === 'finished') {
+      await checkAndRunAutoProgression();
+    }
   };
 
   document.getElementById('selectActiveTie')?.addEventListener('change', (e) => {
@@ -1002,11 +1152,17 @@ function renderRefereeView() {
   });
 
   document.getElementById('btnResetMatch')?.addEventListener('click', () => {
-    if (confirm('Đặt lại tỷ số trận này về 0-0?')) {
-      SoundFX.undo();
-      updateMatch(resetMatchState(match));
-      showToast('Đã đặt lại trận đấu về 0-0');
-    }
+    openConfirmModal({
+      title: 'Đặt lại tỷ số trận đấu',
+      message: 'Đặt lại toàn bộ tỷ số và diễn biến của trận này về 0 - 0?',
+      confirmLabel: 'Đặt lại về 0-0',
+      danger: true,
+      onConfirm: () => {
+        SoundFX.undo();
+        updateMatch(resetMatchState(match));
+        showToast('Đã đặt lại trận đấu về 0-0');
+      },
+    });
   });
 }
 
@@ -1291,24 +1447,38 @@ function renderAdminDashboard() {
     reader.readAsText(file);
   });
 
-  document.getElementById('btnLoadSample')?.addEventListener('click', async () => {
-    if (confirm('Khôi phục dữ liệu mẫu Giải Bính Dần Pickleball?')) {
-      const currentPins = store.pins || { adminPin: '8888', refereePin: '1111' };
-      store = createSampleTournament();
-      store.pins = currentPins;
-      await commitFullState('Đã nạp dữ liệu mẫu!');
-      render();
-    }
+  document.getElementById('btnLoadSample')?.addEventListener('click', () => {
+    openConfirmModal({
+      title: 'Khôi phục dữ liệu mẫu',
+      message: 'Khôi phục giải mẫu 8 đội (Bảng A & B → Serie A & Serie B)? Dữ liệu hiện tại sẽ được thay thế.',
+      confirmLabel: 'Nạp giải mẫu',
+      onConfirm: async () => {
+        const currentPins = store.pins || { adminPin: '8888', refereePin: '1111' };
+        store = createSampleTournament();
+        store.pins = currentPins;
+        prefs.activeTieId = 'tie_a1';
+        prefs.activeMatchIdx = 3;
+        saveLocalPrefs(prefs);
+        await commitFullState('Đã nạp dữ liệu giải mẫu 8 đội!');
+        render();
+      },
+    });
   });
 
-  document.getElementById('btnClearAll')?.addEventListener('click', async () => {
-    if (confirm('Xóa toàn bộ đội và trận để tạo giải mới từ đầu?')) {
-      const currentPins = store.pins || { adminPin: '8888', refereePin: '1111' };
-      store = createEmptyStore();
-      store.pins = currentPins;
-      await commitFullState('Đã tạo giải mới trống!');
-      render();
-    }
+  document.getElementById('btnClearAll')?.addEventListener('click', () => {
+    openConfirmModal({
+      title: 'Tạo giải mới trống',
+      message: 'Xóa toàn bộ đội, VĐV và lịch thi đấu để khởi tạo giải mới từ đầu?',
+      confirmLabel: 'Xóa & Tạo mới',
+      danger: true,
+      onConfirm: async () => {
+        const currentPins = store.pins || { adminPin: '8888', refereePin: '1111' };
+        store = createEmptyStore();
+        store.pins = currentPins;
+        await commitFullState('Đã tạo giải mới trống!');
+        render();
+      },
+    });
   });
 }
 
@@ -1492,16 +1662,23 @@ function renderScheduleView() {
   });
 
   mainEl.querySelectorAll('[data-delete-tie]').forEach((b) => {
-    b.addEventListener('click', async () => {
-      if (confirm('Xóa lượt đối đầu này?')) {
-        store.ties = store.ties.filter((t) => t.id !== b.dataset.deleteTie);
-        if (prefs.activeTieId === b.dataset.deleteTie) {
-          prefs.activeTieId = store.ties[0]?.id || null;
-          saveLocalPrefs(prefs);
-        }
-        await commitFullState('Đã xóa cặp đấu');
-        render();
-      }
+    b.addEventListener('click', () => {
+      const targetId = b.dataset.deleteTie;
+      openConfirmModal({
+        title: 'Xóa cặp đấu',
+        message: 'Bạn có chắc chắn muốn xóa lượt đối đầu này khỏi lịch thi đấu?',
+        confirmLabel: 'Xóa cặp đấu',
+        danger: true,
+        onConfirm: async () => {
+          store.ties = store.ties.filter((t) => t.id !== targetId);
+          if (prefs.activeTieId === targetId) {
+            prefs.activeTieId = store.ties[0]?.id || null;
+            saveLocalPrefs(prefs);
+          }
+          await commitFullState('Đã xóa cặp đấu');
+          render();
+        },
+      });
     });
   });
 }
@@ -1562,29 +1739,46 @@ function renderStandingsView() {
   if (standingsSubTab === 'bracket') {
     mainEl.innerHTML = `
       ${subTabsHtml}
-      ${renderBracketView({ store, isAdmin: isAdmin() })}
+      ${renderBracketView({ store, canStartMatch: isRefereeOrAdmin(), seriesFilter: bracketSeriesFilter })}
     `;
 
     document.getElementById('btnSubTabTable')?.addEventListener('click', () => { standingsSubTab = 'table'; render(); });
     document.getElementById('btnSubTabBracket')?.addEventListener('click', () => { standingsSubTab = 'bracket'; render(); });
+
+    mainEl.querySelectorAll('[data-series-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        bracketSeriesFilter = btn.dataset.seriesFilter;
+        render();
+      });
+    });
+
+    mainEl.querySelectorAll('[data-start-bracket-tie]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const tie = store.ties.find((t) => t.id === btn.dataset.startBracketTie);
+        if (tie) openStartBracketMatchModal(tie);
+      });
+    });
 
     mainEl.querySelectorAll('[data-bracket-tie]').forEach((nodeEl) => {
       nodeEl.addEventListener('click', () => {
         const tieId = nodeEl.dataset.bracketTie;
         const tie = store.ties.find((t) => t.id === tieId);
         if (!tie) return;
+        const sum = summarizeTie(tie);
+        const isLive = tie.matches.some((m) => m.status === 'live');
+        if (isRefereeOrAdmin() && !isLive && !sum.completed && sum.finishedCount === 0) {
+          openStartBracketMatchModal(tie);
+          return;
+        }
         prefs.activeTieId = tie.id;
         const liveIdx = tie.matches.findIndex((m) => m.status === 'live');
-        const sum = summarizeTie(tie);
         const nextUnfin = tie.matches.findIndex((m, i) => (i < 4 || sum.needsDecider) && m.status !== 'finished');
         prefs.activeMatchIdx = liveIdx !== -1 ? liveIdx : (nextUnfin !== -1 ? nextUnfin : 0);
         saveLocalPrefs(prefs);
         switchTab(isRefereeOrAdmin() ? 'referee' : 'live');
       });
     });
-
-    document.getElementById('btnBracketGenSemis')?.addEventListener('click', generateSemiFinalsFromStandings);
-    document.getElementById('btnBracketGenFinal')?.addEventListener('click', generateFinalAndThirdFromSemis);
     return;
   }
 
@@ -1596,7 +1790,7 @@ function renderStandingsView() {
       <section class="card">
         <div class="section-header">
           <h3 class="section-title">${Icons.trophy(17)} Bảng ${esc(g)}</h3>
-          ${isAdmin() ? `<button class="btn btn-secondary btn-sm" data-draw-group="${esc(g)}">🎲 Bốc thăm</button>` : `<span class="badge badge-emerald">Top 2 đi tiếp</span>`}
+          ${isAdmin() ? `<button class="btn btn-secondary btn-sm" data-draw-group="${esc(g)}">🎲 Bốc thăm</button>` : `<span class="badge badge-amber">1-2: Serie A • 3-4: Serie B</span>`}
         </div>
         <div class="standings-table-wrap">
           <table class="standings-table">
@@ -1614,7 +1808,7 @@ function renderStandingsView() {
             <tbody>
               ${rows.map((r) => `
                 <tr>
-                  <td><span class="rank-badge ${r.rank <= 2 ? `rank-${r.rank}` : ''}">${r.rank}</span></td>
+                  <td><span class="rank-badge ${r.rank <= 4 ? `rank-${r.rank}` : ''}">${r.rank}</span></td>
                   <td>
                     <div style="display:flex; align-items:center; gap:6px; font-weight:800;">
                       <span class="team-dot" style="background:${r.team.color}"></span>
@@ -1769,12 +1963,20 @@ function renderTeamsView() {
     });
   });
   mainEl.querySelectorAll('[data-del-team]').forEach((b) => {
-    b.addEventListener('click', async () => {
-      if (confirm('Xóa đội này khỏi giải?')) {
-        store.teams = store.teams.filter((t) => t.id !== b.dataset.delTeam);
-        await commitFullState('Đã xóa đội');
-        render();
-      }
+    b.addEventListener('click', () => {
+      const teamId = b.dataset.delTeam;
+      const tObj = getTeam(teamId);
+      openConfirmModal({
+        title: 'Xóa đội khỏi giải',
+        message: `Bạn có chắc muốn xóa đội "${tObj.name}" khỏi danh sách giải đấu?`,
+        confirmLabel: 'Xóa đội',
+        danger: true,
+        onConfirm: async () => {
+          store.teams = store.teams.filter((t) => t.id !== teamId);
+          await commitFullState('Đã xóa đội');
+          render();
+        },
+      });
     });
   });
 }
@@ -2227,6 +2429,7 @@ function openForfeitModal(tie, mIdx) {
     render();
     await commitMatchChange(tie, mIdx);
     showToast(`Đã xử ${teamB.shortName} thắng ${pts}-0`);
+    await checkAndRunAutoProgression();
   });
 
   document.getElementById('btnForfeitB')?.addEventListener('click', async () => {
@@ -2236,6 +2439,7 @@ function openForfeitModal(tie, mIdx) {
     render();
     await commitMatchChange(tie, mIdx);
     showToast(`Đã xử ${teamA.shortName} thắng ${pts}-0`);
+    await checkAndRunAutoProgression();
   });
 }
 
@@ -2247,12 +2451,14 @@ function openLineupModal(tie) {
   const draftB = JSON.parse(JSON.stringify(tie.lineupB));
   const draftSinglesA = JSON.parse(JSON.stringify(tie.singlesOrderA || []));
   const draftSinglesB = JSON.parse(JSON.stringify(tie.singlesOrderB || []));
-  let activeSide = 'A';
+  // Sequential Club-by-Club Wizard: step = 1 (CLB A) -> step = 2 (CLB B)
+  let step = 1;
 
   const renderModalBody = () => {
-    const team = activeSide === 'A' ? teamA : teamB;
-    const draft = activeSide === 'A' ? draftA : draftB;
-    const singlesDraft = activeSide === 'A' ? draftSinglesA : draftSinglesB;
+    const isStep1 = step === 1;
+    const team = isStep1 ? teamA : teamB;
+    const draft = isStep1 ? draftA : draftB;
+    const singlesDraft = isStep1 ? draftSinglesA : draftSinglesB;
     const val = validateTeamLineup(draft, team.players);
 
     const buildPlayerOptions = (gender, selectedId) => {
@@ -2279,8 +2485,8 @@ function openLineupModal(tie) {
 
     const singlesSection = tie.stage === 'knockout' ? `
       <div class="card" style="padding:10px; border-color:rgba(251,191,36,0.45);">
-        <div style="font-size:12.5px; font-weight:800; color:var(--accent-gold); margin-bottom:6px;">
-          🔥 Thứ tự thi đấu Đơn QĐ (21đ — mỗi cặp 4đ, Nam-Nam / Nữ-Nữ)
+        <div style="font-size:12px; font-weight:800; color:var(--accent-gold); margin-bottom:6px;">
+          Thứ tự Đơn QĐ 21đ của ${esc(team.shortName)} (mỗi cặp 4đ, Nam-Nam / Nữ-Nữ)
         </div>
         ${[0, 1, 2, 3].map((i) => {
           const reqGender = i % 2 === 0 ? 'M' : 'F';
@@ -2290,7 +2496,7 @@ function openLineupModal(tie) {
           ).join('');
           return `
             <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
-              <span class="badge ${reqGender === 'M' ? 'badge-cyan' : 'badge-amber'}" style="min-width:74px; justify-content:center;">Lượt ${i + 1} (${reqGender === 'M' ? 'Nam' : 'Nữ'})</span>
+              <span class="badge ${reqGender === 'M' ? 'badge-cyan' : 'badge-amber'}" style="min-width:72px; justify-content:center;">Lượt ${i + 1} (${reqGender === 'M' ? 'Nam' : 'Nữ'})</span>
               <select class="form-select" data-singles-idx="${i}">${opts}</select>
             </div>
           `;
@@ -2300,25 +2506,48 @@ function openLineupModal(tie) {
 
     openModal(`
       <div class="modal-header">
-        <h3>📝 Đăng Ký Đội Hình Thi Đấu</h3>
+        <h3>${Icons.teams(18)} Đăng Ký Đội Hình — Bước ${step}/2</h3>
         <button class="close-modal-btn" data-close-modal>✕</button>
       </div>
-      <div class="form-row">
-        <button class="btn ${activeSide === 'A' ? 'btn-primary' : 'btn-secondary'}" id="btnLineupTabA">${esc(teamA.shortName)}</button>
-        <button class="btn ${activeSide === 'B' ? 'btn-primary' : 'btn-secondary'}" id="btnLineupTabB">${esc(teamB.shortName)}</button>
+
+      <!-- 2-Step Club-by-Club Progress Bar -->
+      <div class="wizard-stepper">
+        <div class="wizard-step-pill ${isStep1 ? 'active' : 'done'}">
+          <span>${isStep1 ? '1.' : '✓'} ${esc(teamA.shortName)}</span>
+        </div>
+        <span class="wizard-step-arrow">→</span>
+        <div class="wizard-step-pill ${!isStep1 ? 'active' : ''}">
+          <span>2. ${esc(teamB.shortName)}</span>
+        </div>
       </div>
+
+      <div style="display:flex; align-items:center; gap:8px; padding:6px 10px; border-radius:10px; background:var(--bg-card); border-left:4px solid ${team.color};">
+        <div style="min-width:0;">
+          <div style="font-size:13.5px; font-weight:900; color:${team.color};">${esc(team.name)}</div>
+          <div style="font-size:11px; color:var(--text-secondary);">Đăng ký 4 trận đôi (mỗi VĐV tối đa 02 trận)${tie.stage === 'knockout' ? ' & thứ tự Đơn QĐ' : ''}</div>
+        </div>
+      </div>
+
       <div class="validation-box ${val.valid ? 'ok' : 'error'}">
         ${val.valid
-          ? '✅ Hợp lệ theo Điều lệ (Mỗi VĐV đăng ký tối đa 02 trận đôi)'
+          ? `✅ Đội hình ${esc(team.shortName)} hợp lệ (tối đa 02 trận đôi / VĐV)`
           : '⚠️ Vi phạm Điều lệ:<br>' + val.errors.map(esc).join('<br>')}
       </div>
+
       ${doublesRows}
       ${singlesSection}
-      <button class="btn btn-emerald" id="btnSaveLineup" ${!val.valid ? 'disabled' : ''}>💾 Lưu đội hình & Cập nhật sân</button>
-    `);
 
-    document.getElementById('btnLineupTabA')?.addEventListener('click', () => { activeSide = 'A'; renderModalBody(); });
-    document.getElementById('btnLineupTabB')?.addEventListener('click', () => { activeSide = 'B'; renderModalBody(); });
+      ${isStep1 ? `
+        <button class="btn btn-primary" id="btnNextClubLineup" ${!val.valid ? 'disabled' : ''}>
+          Hoàn tất ${esc(teamA.shortName)} → Sang ${esc(teamB.shortName)}
+        </button>
+      ` : `
+        <div class="form-row">
+          <button class="btn btn-secondary" id="btnBackClubALineup">← Sửa ${esc(teamA.shortName)}</button>
+          <button class="btn btn-emerald" id="btnSaveLineup" ${!val.valid ? 'disabled' : ''}>💾 Lưu đội hình 2 CLB</button>
+        </div>
+      `}
+    `);
 
     modalRoot.querySelectorAll('[data-slot]').forEach((sel) => {
       sel.addEventListener('change', (e) => {
@@ -2334,11 +2563,27 @@ function openLineupModal(tie) {
       });
     });
 
+    document.getElementById('btnNextClubLineup')?.addEventListener('click', () => {
+      if (!val.valid) return;
+      SoundFX.point();
+      step = 2;
+      renderModalBody();
+      const sheet = modalRoot.querySelector('.modal-sheet');
+      if (sheet) sheet.scrollTop = 0;
+    });
+
+    document.getElementById('btnBackClubALineup')?.addEventListener('click', () => {
+      step = 1;
+      renderModalBody();
+      const sheet = modalRoot.querySelector('.modal-sheet');
+      if (sheet) sheet.scrollTop = 0;
+    });
+
     document.getElementById('btnSaveLineup')?.addEventListener('click', async () => {
       const valA = validateTeamLineup(draftA, teamA.players);
       const valB = validateTeamLineup(draftB, teamB.players);
       if (!valA.valid || !valB.valid) {
-        showToast('Vui lòng sửa lỗi đăng ký đội hình (tối đa 2 trận/VĐV)!');
+        showToast('Vui lòng kiểm tra lại lỗi đăng ký đội hình (tối đa 2 trận/VĐV)!');
         return;
       }
 
@@ -2364,7 +2609,7 @@ function openLineupModal(tie) {
       closeModal();
       render();
       await commitLineupChange(tie);
-      showToast('Đã lưu đội hình & đồng bộ lên sân 2.5D!');
+      showToast(`Đã lưu đội hình ${teamA.shortName} & ${teamB.shortName} lên sân 2.5D!`);
     });
   };
 
@@ -2432,6 +2677,7 @@ function openTeamForfeitModal(tie) {
     closeModal();
     await commitFullState(side ? 'Đã cập nhật xử thắng bỏ cuộc 4-0!' : 'Đã hủy trạng thái bỏ cuộc');
     render();
+    if (side) await checkAndRunAutoProgression();
   };
 
   document.getElementById('btnTfA')?.addEventListener('click', () => applyTeamForfeit('A'));
@@ -2675,7 +2921,7 @@ btnSound.addEventListener('click', () => {
   prefs.soundEnabled = prefs.soundEnabled === false;
   saveLocalPrefs(prefs);
   applyPreferences();
-  showToast(SoundFX.enabled ? '🔊 Đã bật âm thanh & rung' : '🔇 Đã tắt âm thanh');
+  showToast(SoundFX.enabled ? 'Đã bật âm thanh còi/điểm' : 'Đã tắt âm thanh');
 });
 
 btnRoleAuth.addEventListener('click', () => openAuthModal('referee'));

@@ -1,5 +1,6 @@
 /**
- * Web Audio & Haptic Feedback for Mobile Pickleball Referee
+ * Web Audio Feedback for Mobile Pickleball Referee
+ * Vibration intentionally disabled per user preference.
  * Zero external audio files needed — works 100% offline!
  */
 
@@ -14,14 +15,6 @@ function getAudioCtx() {
     audioCtx.resume().catch(() => {});
   }
   return audioCtx;
-}
-
-export function vibrate(pattern = 25) {
-  if (typeof navigator !== 'undefined' && navigator.vibrate) {
-    try {
-      navigator.vibrate(pattern);
-    } catch (_) {}
-  }
 }
 
 function playTone(freq, duration = 0.12, type = 'sine', volume = 0.16, delay = 0) {
@@ -45,28 +38,24 @@ export const SoundFX = {
   enabled: true,
 
   point() {
-    vibrate(28);
     if (!this.enabled) return;
     playTone(660, 0.09, 'triangle', 0.18, 0);
     playTone(990, 0.13, 'triangle', 0.16, 0.07);
   },
 
   fault() {
-    vibrate([22, 35, 22]);
     if (!this.enabled) return;
     playTone(340, 0.12, 'sawtooth', 0.1, 0);
     playTone(250, 0.16, 'sawtooth', 0.1, 0.09);
   },
 
   sideout() {
-    vibrate([40, 40, 40]);
     if (!this.enabled) return;
     playTone(520, 0.11, 'sine', 0.16, 0);
     playTone(390, 0.18, 'sine', 0.16, 0.1);
   },
 
   switchEnds() {
-    vibrate([60, 50, 120]);
     if (!this.enabled) return;
     playTone(587, 0.12, 'triangle', 0.18, 0);
     playTone(784, 0.12, 'triangle', 0.18, 0.12);
@@ -74,20 +63,17 @@ export const SoundFX = {
   },
 
   whistle() {
-    vibrate([80, 60, 160]);
     if (!this.enabled) return;
     playTone(2650, 0.28, 'sine', 0.14, 0);
     playTone(2780, 0.22, 'sine', 0.12, 0.06);
   },
 
   undo() {
-    vibrate(15);
     if (!this.enabled) return;
     playTone(440, 0.07, 'sine', 0.1, 0);
   },
 
   coinSpin() {
-    vibrate([20, 40, 20, 40, 35]);
     if (!this.enabled) return;
     playTone(1320, 0.06, 'sine', 0.12, 0);
     playTone(1760, 0.06, 'sine', 0.12, 0.09);
@@ -96,7 +82,6 @@ export const SoundFX = {
   },
 
   coinLand() {
-    vibrate([45, 30, 75]);
     if (!this.enabled) return;
     playTone(1046, 0.1, 'triangle', 0.18, 0);
     playTone(1568, 0.18, 'triangle', 0.18, 0.08);

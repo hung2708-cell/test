@@ -2186,3 +2186,213 @@ body.outdoor-mode .bk-team-row {
     font-size: 10px;
   }
 }
+
+/* ==================== CLUB-BY-CLUB LINEUP STEPPER ==================== */
+.wizard-stepper {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.wizard-step-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 6px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text-muted);
+  background: transparent;
+  transition: all 0.15s ease;
+  min-width: 0;
+}
+
+.wizard-step-pill span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wizard-step-pill.active {
+  background: linear-gradient(135deg, #f97316, #ea580c);
+  color: #ffffff;
+  box-shadow: 0 3px 12px rgba(249, 115, 22, 0.35);
+}
+
+.wizard-step-pill.done {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.wizard-step-arrow {
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--text-muted);
+}
+
+/* ==================== SERIE A / SERIE B GROUP PROGRESSION ==================== */
+.group-progress-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+@media (max-width: 350px) {
+  .group-progress-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.group-progress-pill {
+  padding: 8px 9px;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  font-size: 12px;
+}
+
+.group-progress-pill.is-done {
+  border-color: rgba(16, 185, 129, 0.5);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.court-availability-bar {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.series-card.series-a {
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.series-card.series-b {
+  border-color: rgba(34, 211, 238, 0.42);
+}
+
+.bk-start-btn {
+  margin-top: 3px;
+  width: 100%;
+  padding: 5px 6px;
+  border-radius: 7px;
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-shadow: 0 3px 10px rgba(16, 185, 129, 0.35);
+}
+
+.bk-start-btn:active {
+  transform: scale(0.96);
+}
+
+.rank-3, .rank-4 {
+  background: rgba(34, 211, 238, 0.22);
+  color: #22d3ee;
+  border: 1px solid rgba(34, 211, 238, 0.45);
+}
+body.outdoor-mode .rank-3, body.outdoor-mode .rank-4 {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+/* ==================== UNIVERSAL PHONE SCREEN FIT (320px - 460px & SHORT SCREENS) ==================== */
+html, body {
+  overflow-x: hidden;
+  width: 100%;
+}
+
+.app-shell {
+  width: 100%;
+  overflow-x: clip;
+}
+
+.modal-backdrop {
+  width: 100vw;
+  max-width: 100%;
+}
+
+.modal-sheet {
+  width: 100%;
+  max-width: min(520px, calc(100vw - 14px));
+  max-height: 86dvh;
+  overflow-x: hidden;
+}
+
+.court-25d-svg {
+  max-height: min(240px, 31dvh);
+  margin: 0 auto;
+}
+
+/* Extra-small phones (iPhone SE / 320px-360px) */
+@media (max-width: 375px) {
+  .brand-text h1 {
+    font-size: 11.5px;
+  }
+  .brand-sub {
+    font-size: 9.5px;
+  }
+  .icon-pill-btn {
+    height: 31px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+  .score-number {
+    font-size: 33px;
+  }
+  .callout-center {
+    min-width: 68px;
+  }
+  .callout-value {
+    font-size: 15px;
+    padding: 3px 6px;
+  }
+  .team-score-name {
+    font-size: 11.5px;
+  }
+  .ref-big-btn {
+    min-height: 60px;
+  }
+  .ref-big-btn .big-main {
+    font-size: 14px;
+  }
+  .ref-big-btn .big-sub {
+    font-size: 10px;
+  }
+  .nav-item {
+    font-size: 9.5px;
+  }
+  .kpi-num {
+    font-size: 18px;
+  }
+}
+
+/* Short mobile screens (<= 700px height) */
+@media (max-height: 700px) and (max-width: 500px) {
+  .court-25d-svg {
+    max-height: 175px;
+  }
+  .score-number {
+    font-size: 32px;
+  }
+  .ref-big-btn {
+    min-height: 58px;
+    padding: 6px;
+  }
+}

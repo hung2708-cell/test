@@ -9,7 +9,7 @@
 import { createInitialMatchState, MATCH_SLOTS } from './rules.js';
 import { FIREBASE_DB_URL } from './config.js';
 
-const STORAGE_KEY = 'binhdan_pickleball_v2';
+const STORAGE_KEY = 'binhdan_pickleball_v3';
 const PREFS_KEY = 'binhdan_pickleball_prefs_v1';
 const AUTH_KEY = 'binhdan_pickleball_auth_v1';
 const FB_URL_KEY = 'binhdan_firebase_url_v1';
@@ -70,7 +70,7 @@ export function loadLocalPrefs() {
     outdoorMode: false,
     soundEnabled: true,
     activeTieId: 'tie_a1',
-    activeMatchIdx: 1,
+    activeMatchIdx: 3,
   };
 }
 
@@ -151,6 +151,8 @@ function normalizeTie(tie) {
   return {
     ...tie,
     stage,
+    series: tie.series || null,
+    bracketKey: tie.bracketKey || null,
     roundLabel: tie.roundLabel || 'Vòng bảng',
     group: tie.group || 'A',
     courtName: tie.courtName || 'Sân 1',
@@ -176,6 +178,7 @@ export function toFirebasePayload(state) {
     ballInfo: state.ballInfo || '',
     pins: state.pins || { adminPin: '8888', refereePin: '1111' },
     groups: state.groups || ['A', 'B'],
+    courts: state.courts || ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'],
     teams: state.teams || [],
     drawOrder: state.drawOrder || {},
     tieOrder,
@@ -218,6 +221,7 @@ export function fromFirebasePayload(fb) {
       refereePin: String(fb.pins?.refereePin || '1111'),
     },
     groups: toArray(fb.groups).length ? toArray(fb.groups) : ['A', 'B'],
+    courts: toArray(fb.courts).length ? toArray(fb.courts) : ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'],
     teams,
     ties,
     drawOrder: fb.drawOrder && typeof fb.drawOrder === 'object' ? fb.drawOrder : {},
@@ -254,6 +258,8 @@ function applyFirebasePathPatch(rootObj, path, data, isPatch = false) {
 export function createTie({
   id = uid('tie'),
   stage = 'group',
+  series = null, // 'A' | 'B' | null
+  bracketKey = null, // 'SA_SF1' | 'SA_SF2' | 'SA_F' | 'SA_3RD' | 'SB_SF1' | 'SB_SF2' | 'SB_F' | 'SB_3RD'
   roundLabel = 'Vòng bảng',
   group = 'A',
   courtName = 'Sân 1',
@@ -324,6 +330,8 @@ export function createTie({
   return {
     id,
     stage,
+    series,
+    bracketKey,
     roundLabel,
     group,
     courtName,
@@ -451,6 +459,24 @@ export function createSampleTournament() {
       ],
     },
     {
+      id: 't_holua',
+      name: 'CLB Hổ Lửa 86',
+      shortName: 'Hổ Lửa',
+      captain: 'Bùi Xuân Bách',
+      group: 'A',
+      color: '#EC4899',
+      players: [
+        { id: 'hl_m1', name: 'Xuân Bách', gender: 'M' },
+        { id: 'hl_m2', name: 'Khắc Tiệp', gender: 'M' },
+        { id: 'hl_m3', name: 'Tấn Phát', gender: 'M' },
+        { id: 'hl_m4', name: 'Mạnh Cường', gender: 'M' },
+        { id: 'hl_f1', name: 'Kiều Oanh', gender: 'F' },
+        { id: 'hl_f2', name: 'Thanh Trúc', gender: 'F' },
+        { id: 'hl_f3', name: 'Tú Anh', gender: 'F' },
+        { id: 'hl_f4', name: 'Ngọc Diệp', gender: 'F' },
+      ],
+    },
+    {
       id: 't_bachho',
       name: 'Bạch Hổ United',
       shortName: 'Bạch Hổ',
@@ -504,110 +530,86 @@ export function createSampleTournament() {
         { id: 'lh_f4', name: 'Gia Hân', gender: 'F' },
       ],
     },
+    {
+      id: 't_manhlong',
+      name: 'Mãnh Long Pick',
+      shortName: 'Mãnh Long',
+      captain: 'Ngô Bảo Khánh',
+      group: 'B',
+      color: '#14B8A6',
+      players: [
+        { id: 'ml_m1', name: 'Bảo Khánh', gender: 'M' },
+        { id: 'ml_m2', name: 'Trọng Nghĩa', gender: 'M' },
+        { id: 'ml_m3', name: 'Hồng Sơn', gender: 'M' },
+        { id: 'ml_m4', name: 'Minh Đức', gender: 'M' },
+        { id: 'ml_f1', name: 'Lan Anh', gender: 'F' },
+        { id: 'ml_f2', name: 'Hoài Thương', gender: 'F' },
+        { id: 'ml_f3', name: 'Thu Trang', gender: 'F' },
+        { id: 'ml_f4', name: 'Vân Khánh', gender: 'F' },
+      ],
+    },
   ];
 
   const byId = Object.fromEntries(teams.map((t) => [t.id, t]));
 
-  const tie1 = createTie({
+  const makeDoneTie = ({ id, roundLabel, group, courtName, teamAId, teamBId, scores }) => {
+    const t = createTie({
+      id,
+      stage: 'group',
+      roundLabel,
+      group,
+      courtName,
+      teamAId,
+      teamBId,
+      teamA: byId[teamAId],
+      teamB: byId[teamBId],
+    });
+    scores.forEach(([sA, sB], idx) => {
+      t.matches[idx] = makeFinishedDoubles('group', t.matches[idx].playersA, t.matches[idx].playersB, sA, sB);
+    });
+    return t;
+  };
+
+  // GROUP A: 5/6 ties finished; last tie (Hổ Vàng vs Mãnh Hổ) is LIVE at Match 4 (14-12-1 -> 1 point finishes Group A & triggers auto-transfer to Serie A & Serie B!)
+  const tieA1 = createTie({
     id: 'tie_a1',
     stage: 'group',
-    roundLabel: 'Bảng A • Lượt 1',
+    roundLabel: 'Bảng A • Lượt cuối',
     group: 'A',
-    courtName: 'Sân 1 (Trung tâm)',
+    courtName: 'Sân 1',
     refereeName: 'TT. Nguyễn Văn An',
     teamAId: 't_hovang',
     teamBId: 't_manhho',
     teamA: byId.t_hovang,
     teamB: byId.t_manhho,
   });
-  tie1.matches[0] = makeFinishedDoubles('group', ['Thu Hà', 'Ngọc Lan'], ['Minh Thư', 'Hải Yến'], 15, 11);
-  tie1.matches[1].status = 'live';
-  tie1.matches[1].scoreA = 7;
-  tie1.matches[1].scoreB = 5;
-  tie1.matches[1].servingTeam = 'A';
-  tie1.matches[1].serverNumber = 1;
-  tie1.matches[1].activeServerCourt = 'left';
-  tie1.matches[1].evenPlayerIdx = { A: 1, B: 1 };
-  tie1.matches[1].events = [
-    { time: '14:01', type: 'point', team: 'A', callout: '7 - 5 - 1', text: 'Hổ Vàng ghi điểm — Tỷ số gọi: 7 - 5 - 1' },
-    { time: '14:00', type: 'point', team: 'A', callout: '6 - 5 - 1', text: 'Hổ Vàng ghi điểm — Tỷ số gọi: 6 - 5 - 1' },
+  tieA1.matches[0] = makeFinishedDoubles('group', tieA1.matches[0].playersA, tieA1.matches[0].playersB, 15, 11);
+  tieA1.matches[1] = makeFinishedDoubles('group', tieA1.matches[1].playersA, tieA1.matches[1].playersB, 13, 15);
+  tieA1.matches[2] = makeFinishedDoubles('group', tieA1.matches[2].playersA, tieA1.matches[2].playersB, 15, 12);
+  tieA1.matches[3].status = 'live';
+  tieA1.matches[3].scoreA = 14;
+  tieA1.matches[3].scoreB = 12;
+  tieA1.matches[3].servingTeam = 'A';
+  tieA1.matches[3].serverNumber = 1;
+  tieA1.matches[3].activeServerCourt = 'right';
+  tieA1.matches[3].courtSwitched = true;
+  tieA1.matches[3].events = [
+    { time: '16:25', type: 'point', team: 'A', callout: '14 - 12 - 1', text: 'MATCH POINT! Hổ Vàng dẫn 14-12-1 (còn 1 điểm kết thúc Bảng A!)' },
   ];
 
-  const tie2 = createTie({
-    id: 'tie_a2',
-    stage: 'group',
-    roundLabel: 'Bảng A • Lượt 2',
-    group: 'A',
-    courtName: 'Sân 2',
-    refereeName: 'TT. Lê Minh Tâm',
-    teamAId: 't_manhho',
-    teamBId: 't_sonlam',
-    teamA: byId.t_manhho,
-    teamB: byId.t_sonlam,
-  });
-  tie2.matches[0] = makeFinishedDoubles('group', ['Minh Thư', 'Hải Yến'], ['Lan Phương', 'Mỹ Linh'], 15, 10);
-  tie2.matches[1] = makeFinishedDoubles('group', ['Tuấn Kiệt', 'Văn Hùng'], ['Thanh Tùng', 'Hữu Phước'], 12, 15);
-  tie2.matches[2] = makeFinishedDoubles('group', ['Gia Huy', 'Quỳnh Anh'], ['Anh Dũng', 'Bảo Ngọc'], 15, 13);
-  tie2.matches[3] = makeFinishedDoubles('group', ['Trung Kiên', 'Thùy Dung'], ['Nhật Minh', 'Tâm An'], 15, 9);
+  const tieA2 = makeDoneTie({ id: 'tie_a2', roundLabel: 'Bảng A • Lượt 1', group: 'A', courtName: 'Sân 1', teamAId: 't_hovang', teamBId: 't_sonlam', scores: [[15, 10], [15, 12], [11, 15], [15, 9]] });
+  const tieA3 = makeDoneTie({ id: 'tie_a3', roundLabel: 'Bảng A • Lượt 2', group: 'A', courtName: 'Sân 2', teamAId: 't_hovang', teamBId: 't_holua', scores: [[15, 8], [15, 11], [15, 10], [12, 15]] });
+  const tieA4 = makeDoneTie({ id: 'tie_a4', roundLabel: 'Bảng A • Lượt 3', group: 'A', courtName: 'Sân 2', teamAId: 't_manhho', teamBId: 't_sonlam', scores: [[15, 11], [12, 15], [15, 13], [15, 9]] });
+  const tieA5 = makeDoneTie({ id: 'tie_a5', roundLabel: 'Bảng A • Lượt 4', group: 'A', courtName: 'Sân 3', teamAId: 't_manhho', teamBId: 't_holua', scores: [[15, 9], [15, 10], [15, 12], [15, 11]] });
+  const tieA6 = makeDoneTie({ id: 'tie_a6', roundLabel: 'Bảng A • Lượt 5', group: 'A', courtName: 'Sân 3', teamAId: 't_sonlam', teamBId: 't_holua', scores: [[15, 12], [15, 13], [10, 15], [15, 11]] });
 
-  const tie3 = createTie({
-    id: 'tie_a3',
-    stage: 'group',
-    roundLabel: 'Bảng A • Lượt 3',
-    group: 'A',
-    courtName: 'Sân 1',
-    refereeName: 'TT. Nguyễn Văn An',
-    teamAId: 't_sonlam',
-    teamBId: 't_hovang',
-    teamA: byId.t_sonlam,
-    teamB: byId.t_hovang,
-  });
-  tie3.matches[0] = makeFinishedDoubles('group', ['Lan Phương', 'Mỹ Linh'], ['Thu Hà', 'Ngọc Lan'], 11, 15);
-  tie3.matches[1] = makeFinishedDoubles('group', ['Thanh Tùng', 'Hữu Phước'], ['Minh Quân', 'Đức Anh'], 15, 12);
-  tie3.matches[2] = makeFinishedDoubles('group', ['Anh Dũng', 'Bảo Ngọc'], ['Hoàng Nam', 'Khánh Linh'], 15, 13);
-  tie3.matches[3] = makeFinishedDoubles('group', ['Nhật Minh', 'Tâm An'], ['Quốc Bảo', 'Phương Thảo'], 15, 10);
-
-  const tie4 = createTie({
-    id: 'tie_b1',
-    stage: 'group',
-    roundLabel: 'Bảng B • Lượt 1',
-    group: 'B',
-    courtName: 'Sân 3',
-    refereeName: 'TT. Phạm Quốc Huy',
-    teamAId: 't_bachho',
-    teamBId: 't_luarung',
-    teamA: byId.t_bachho,
-    teamB: byId.t_luarung,
-  });
-  tie4.matches[0] = makeFinishedDoubles('group', ['Ngọc Bích', 'Thanh Hằng'], ['Hồng Nhung', 'Mai Anh'], 15, 12);
-  tie4.matches[1] = makeFinishedDoubles('group', ['Quang Vinh', 'Đình Trọng'], ['Hải Đăng', 'Xuân Trường'], 13, 15);
-  tie4.matches[2] = makeFinishedDoubles('group', ['Công Danh', 'Diệu Nhi'], ['Hoài Bảo', 'Ánh Tuyết'], 15, 14);
-  tie4.matches[3] = makeFinishedDoubles('group', ['Thành Đạt', 'Kim Ngân'], ['Tiến Đạt', 'Nhã Phương'], 9, 15);
-
-  const tieKO = createTie({
-    id: 'tie_ko1',
-    stage: 'knockout',
-    roundLabel: 'Bán kết 1 (Loại trực tiếp)',
-    group: 'KO',
-    courtName: 'Sân 2 (Khán đài)',
-    refereeName: 'TT. Trần Đức Thắng',
-    teamAId: 't_hovang',
-    teamBId: 't_bachho',
-    teamA: byId.t_hovang,
-    teamB: byId.t_bachho,
-  });
-  tieKO.matches[0] = makeFinishedDoubles('knockout', ['Thu Hà', 'Ngọc Lan'], ['Ngọc Bích', 'Thanh Hằng'], 16, 14);
-  tieKO.matches[1] = makeFinishedDoubles('knockout', ['Minh Quân', 'Đức Anh'], ['Quang Vinh', 'Đình Trọng'], 13, 15);
-  tieKO.matches[2] = makeFinishedDoubles('knockout', ['Hoàng Nam', 'Khánh Linh'], ['Công Danh', 'Diệu Nhi'], 18, 17);
-  tieKO.matches[3] = makeFinishedDoubles('knockout', ['Quốc Bảo', 'Phương Thảo'], ['Thành Đạt', 'Kim Ngân'], 11, 15);
-  tieKO.matches[4].status = 'live';
-  tieKO.matches[4].scoreA = 2;
-  tieKO.matches[4].scoreB = 1;
-  tieKO.matches[4].servingTeam = 'A';
-  tieKO.matches[4].activeServerCourt = 'right';
-  tieKO.matches[4].events = [
-    { time: '14:02', type: 'point', team: 'A', callout: '2 - 1', text: 'Hổ Vàng ghi điểm (2 - 1) — Sắp đổi cặp sau 1 điểm nữa!' },
-  ];
+  // GROUP B: ALL 6/6 group ties COMPLETED! Rank 1 (Bạch Hổ) & 2 (Lửa Rừng) -> Serie A; Rank 3 (Long Hổ) & 4 (Mãnh Long) -> Serie B!
+  const tieB1 = makeDoneTie({ id: 'tie_b1', roundLabel: 'Bảng B • Lượt 1', group: 'B', courtName: 'Sân 3', teamAId: 't_bachho', teamBId: 't_luarung', scores: [[15, 12], [13, 15], [15, 11], [15, 13]] });
+  const tieB2 = makeDoneTie({ id: 'tie_b2', roundLabel: 'Bảng B • Lượt 2', group: 'B', courtName: 'Sân 4', teamAId: 't_bachho', teamBId: 't_longho', scores: [[15, 9], [15, 10], [15, 12], [11, 15]] });
+  const tieB3 = makeDoneTie({ id: 'tie_b3', roundLabel: 'Bảng B • Lượt 3', group: 'B', courtName: 'Sân 4', teamAId: 't_bachho', teamBId: 't_manhlong', scores: [[15, 8], [15, 9], [15, 7], [15, 10]] });
+  const tieB4 = makeDoneTie({ id: 'tie_b4', roundLabel: 'Bảng B • Lượt 4', group: 'B', courtName: 'Sân 3', teamAId: 't_luarung', teamBId: 't_longho', scores: [[15, 13], [15, 11], [12, 15], [15, 10]] });
+  const tieB5 = makeDoneTie({ id: 'tie_b5', roundLabel: 'Bảng B • Lượt 5', group: 'B', courtName: 'Sân 4', teamAId: 't_luarung', teamBId: 't_manhlong', scores: [[15, 10], [15, 8], [15, 12], [15, 9]] });
+  const tieB6 = makeDoneTie({ id: 'tie_b6', roundLabel: 'Bảng B • Lượt 6', group: 'B', courtName: 'Sân 4', teamAId: 't_longho', teamBId: 't_manhlong', scores: [[15, 11], [14, 15], [15, 12], [15, 10]] });
 
   return {
     tournamentName: 'GIẢI BÍNH DẦN PICKLEBALL 2026',
@@ -617,8 +619,9 @@ export function createSampleTournament() {
       refereePin: '1111',
     },
     groups: ['A', 'B'],
+    courts: ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'],
     teams,
-    ties: [tie1, tie2, tie3, tie4, tieKO],
+    ties: [tieA1, tieA2, tieA3, tieA4, tieA5, tieA6, tieB1, tieB2, tieB3, tieB4, tieB5, tieB6],
     drawOrder: {},
   };
 }
@@ -632,6 +635,7 @@ export function createEmptyStore() {
       refereePin: '1111',
     },
     groups: ['A', 'B'],
+    courts: ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'],
     teams: [],
     ties: [],
     drawOrder: {},
