@@ -174,8 +174,8 @@ function closeModal() {
   modalRoot.innerHTML = '';
 }
 
-function openModal(html) {
-  modalRoot.innerHTML = `<div class="modal-sheet">${html}</div>`;
+function openModal(html, extraClass = '') {
+  modalRoot.innerHTML = `<div class="modal-sheet ${extraClass}">${html}</div>`;
   modalRoot.classList.remove('hidden');
   modalRoot.querySelectorAll('[data-close-modal]').forEach((btn) => {
     btn.addEventListener('click', closeModal);
@@ -425,19 +425,19 @@ function openAuthModal(defaultRole = 'referee') {
     const roleLabel = auth.role === 'admin' ? 'Admin BTC (Toàn quyền)' : 'Trọng tài sân';
     openModal(`
       <div class="modal-header">
-        <h3>👤 Phiên làm việc hiện tại</h3>
+        <h3>${auth.role === 'admin' ? Icons.admin(18) : Icons.whistle(18)} Phiên Làm Việc Hiện Tại</h3>
         <button class="close-modal-btn" data-close-modal>✕</button>
       </div>
       <div class="card" style="text-align:center;">
-        <div style="font-size:34px;">${auth.role === 'admin' ? '👑' : '⚖️'}</div>
-        <div style="font-weight:900; font-size:16px; margin-top:4px;">${roleLabel}</div>
+        <div style="color:${auth.role === 'admin' ? 'var(--accent-tiger)' : 'var(--accent-cyan)'};">${auth.role === 'admin' ? Icons.admin(34) : Icons.whistle(34)}</div>
+        <div style="font-weight:900; font-size:15.5px; margin-top:6px;">${roleLabel}</div>
         <div style="font-size:12px; color:var(--text-secondary); margin-top:3px;">
-          ${sync.liveConnected ? '🟢 Đang đồng bộ trực tiếp với máy chủ giải' : '🟡 Chế độ lưu cục bộ trên thiết bị'}
+          ${sync.liveConnected ? 'Đang đồng bộ trực tiếp với máy chủ giải' : 'Chế độ lưu cục bộ trên thiết bị'}
         </div>
       </div>
       <div class="form-row">
-        <button class="btn btn-secondary" id="btnSwitchOtherRole">🔄 Đổi vai trò khác</button>
-        <button class="btn btn-danger" id="btnLogoutViewer">👁️ Về chế độ Khán giả</button>
+        <button class="btn btn-secondary" id="btnSwitchOtherRole">${Icons.swap(15)} Đổi vai trò khác</button>
+        <button class="btn btn-danger" id="btnLogoutViewer">${Icons.liveCourt(15)} Về Khán giả</button>
       </div>
     `);
     document.getElementById('btnLogoutViewer')?.addEventListener('click', () => {
@@ -770,51 +770,51 @@ function renderSpectatorLiveView() {
   });
 
   mainEl.innerHTML = `
-    ${liveStripHtml}
+    <div class="play-grid-shell spec-grid-shell">
+      <div class="play-area-top">
+        ${liveStripHtml}
 
-    <div class="tie-selector-bar">
-      <select id="selectSpectatorTie" class="tie-select" aria-label="Chọn cặp đấu để xem">
-        ${tieOptions}
-      </select>
-      <span class="badge badge-muted">${esc(tie.courtName)}</span>
+        <div class="tie-selector-bar">
+          <select id="selectSpectatorTie" class="tie-select" aria-label="Chọn cặp đấu để xem">
+            ${tieOptions}
+          </select>
+          <span class="badge badge-muted">${esc(tie.courtName)}</span>
+        </div>
+
+        <div class="match-slots-strip ${tieSum.needsDecider ? 'has-decider' : ''}">
+          ${slotPillsHtml}
+        </div>
+
+        ${renderScoreboardSection(tie, mIdx, true)}
+      </div>
+
+      <!-- Read-Only Live 2.5D Court (Auto-fits remaining portrait height & fills left column in landscape!) -->
+      <section class="court-stage-card play-area-court">
+        <div class="court-svg-wrap">${courtSvg}</div>
+        <div class="court-legend-bar">
+          <span><i class="legend-dot server"></i>Giao: <b>${esc(pos.server.name)}</b> (${pos.serveBox === 'right' ? 'Chẵn' : 'Lẻ'})</span>
+          <span><i class="legend-dot receiver"></i>Đỡ: <b>${esc(pos.receiver.name)}</b></span>
+        </div>
+      </section>
+
+      <!-- Compact Players & Latest Event Bar -->
+      <div class="play-area-actions spec-bottom-bar">
+        <div class="spectator-player-row">
+          <div class="spectator-player-names" style="color:${teamA.color}">${esc(match.playersA.join(' / '))}</div>
+          <span style="font-size:10px; font-weight:900; color:var(--text-muted);">VS</span>
+          <div class="spectator-player-names" style="text-align:right; color:${teamB.color}">${esc(match.playersB.join(' / '))}</div>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="btnSpecEventLog" style="width:100%; justify-content:space-between;">
+          <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:700; font-size:11.5px;">
+            ${match.events[0] ? esc(match.events[0].text) : 'Trận đấu sẵn sàng ở tỷ số 0 - 0 - 2'}
+          </span>
+          <span class="badge badge-amber" style="flex-shrink:0;">${Icons.log(12)} ${match.events.length}</span>
+        </button>
+      </div>
     </div>
-
-    <div class="match-slots-strip ${tieSum.needsDecider ? 'has-decider' : ''}">
-      ${slotPillsHtml}
-    </div>
-
-    ${renderScoreboardSection(tie, mIdx, true)}
-
-    <!-- Read-Only Live 2.5D Court -->
-    <section class="court-stage-card">
-      ${courtSvg}
-      <div class="court-legend-bar">
-        <span><i class="legend-dot server"></i>Người Giao: <b>${esc(pos.server.name)}</b> (${pos.serveBox === 'right' ? 'Ô Chẵn' : 'Ô Lẻ'})</span>
-        <span><i class="legend-dot receiver"></i>Người Đỡ: <b>${esc(pos.receiver.name)}</b></span>
-      </div>
-    </section>
-
-    <!-- Players & Live Play-by-Play Feed -->
-    <section class="card">
-      <div class="section-header">
-        <span style="font-size:13px; font-weight:800;">⚡ Diễn biến gần nhất</span>
-        <span style="font-size:11px; color:var(--text-secondary);">${esc(tie.roundLabel)}</span>
-      </div>
-      <div class="spectator-player-row" style="margin-bottom:8px;">
-        <div class="spectator-player-names" style="color:${teamA.color}">${esc(match.playersA.join(' / '))}</div>
-        <span style="font-size:11px; font-weight:900; color:var(--text-muted);">VS</span>
-        <div class="spectator-player-names" style="text-align:right; color:${teamB.color}">${esc(match.playersB.join(' / '))}</div>
-      </div>
-      <div class="event-log-list" style="max-height:140px;">
-        ${match.events.length ? match.events.slice(0, 12).map((ev) => `
-          <div class="event-row">
-            <span>${esc(ev.text)}</span>
-            <span class="event-time">${esc(ev.time)}</span>
-          </div>
-        `).join('') : `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px;">Trận đấu chuẩn bị bắt đầu ở tỷ số 0 - 0 - 2.</div>`}
-      </div>
-    </section>
   `;
+
+  document.getElementById('btnSpecEventLog')?.addEventListener('click', () => openEventLogModal(tie, mIdx, true));
 
   mainEl.querySelectorAll('[data-watch-tie]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -882,7 +882,7 @@ function renderRefereeView() {
 
   const isDoubles = match.mode === 'doubles';
   const servingTeamObj = match.servingTeam === 'A' ? teamA : teamB;
-  const isAtZero = match.scoreA === 0 && match.scoreB === 0 && match.status !== 'finished';
+  const isPreMatch = match.status === 'ready' && match.scoreA === 0 && match.scoreB === 0;
 
   const tieOptions = store.ties.map((t) => {
     const tA = getTeam(t.teamAId);
@@ -955,100 +955,90 @@ function renderRefereeView() {
     : 'Đổi Giao Bóng (Side-Out)';
 
   mainEl.innerHTML = `
-    <div class="tie-selector-bar">
-      <select id="selectActiveTie" class="tie-select" aria-label="Chọn cặp đối đầu">${tieOptions}</select>
-      <button id="btnOpenLineupFromRef" class="btn btn-secondary btn-sm">📝 Đội hình</button>
-    </div>
-
-    <div class="match-slots-strip ${tieSum.needsDecider ? 'has-decider' : ''}">
-      ${slotPillsHtml}
-    </div>
-
-    ${renderScoreboardSection(tie, mIdx, false)}
-
-    ${alertsHtml}
-
-    <section class="court-stage-card">
-      ${courtSvg}
-      <div class="court-legend-bar">
-        <span><i class="legend-dot server"></i>Người Giao: <b>${esc(pos.server.name)}</b> (${pos.serveBox === 'right' ? 'Ô Chẵn' : 'Ô Lẻ'})</span>
-        <span><i class="legend-dot receiver"></i>Người Đỡ: <b>${esc(pos.receiver.name)}</b></span>
-      </div>
-      <div class="court-quick-tools">
-        <button class="mini-chip-btn" id="btnCoinToss" style="border-color:rgba(251,191,36,0.55); color:var(--accent-gold);">${Icons.coin(14)} Tung xu Hổ</button>
-        ${isDoubles ? `
-          <button class="mini-chip-btn" id="btnSwapLeft">${Icons.swap(13)} ${esc(leftTeam.shortName)}</button>
-          <button class="mini-chip-btn" id="btnSwapRight">${Icons.swap(13)} ${esc(rightTeam.shortName)}</button>
-        ` : ''}
-        <button class="mini-chip-btn" id="btnManualFlip">${Icons.swap(13)} Lật sân</button>
-        ${isAtZero ? `
-          <button class="mini-chip-btn" id="btnSwitchFirstServer">${Icons.pickleball(13)} Đổi giao đầu</button>
-        ` : ''}
-      </div>
-    </section>
-
-    ${isDoubles ? `
-      <div class="ref-primary-controls">
-        <button class="ref-big-btn btn-score-point" id="btnScorePoint" ${match.status === 'finished' ? 'disabled' : ''}>
-          <span class="big-main">+1 ĐIỂM</span>
-          <span class="big-sub">Đội giao: ${esc(servingTeamObj.shortName)}</span>
-        </button>
-        <button class="ref-big-btn btn-record-fault" id="btnRecordFault" ${match.status === 'finished' ? 'disabled' : ''}>
-          <span class="big-main">LỖI / MẤT GIAO</span>
-          <span class="big-sub">→ ${faultSubLabel}</span>
-        </button>
-      </div>
-    ` : `
-      <div class="ref-primary-controls rally-mode">
-        <button class="ref-big-btn btn-rally-left" id="btnRallyLeft" ${match.status === 'finished' ? 'disabled' : ''}>
-          <span class="big-main">+1 ${esc(leftTeam.shortName)}</span>
-          <span class="big-sub">Sân Trái (Ăn điểm TT)</span>
-        </button>
-        <button class="ref-big-btn btn-rally-right" id="btnRallyRight" ${match.status === 'finished' ? 'disabled' : ''}>
-          <span class="big-main">+1 ${esc(rightTeam.shortName)}</span>
-          <span class="big-sub">Sân Phải (Ăn điểm TT)</span>
-        </button>
-      </div>
-    `}
-
-    <div class="ref-utility-grid">
-      <button class="util-btn" id="btnUndo" ${!match.history?.length ? 'disabled' : ''}>
-        <span class="u-ico">${Icons.undo(18)}</span>
-        <span>Hoàn tác (${match.history?.length || 0})</span>
-      </button>
-      <button class="util-btn" id="btnTimeoutModal">
-        <span class="u-ico">${Icons.timer(18)}</span>
-        <span>Hội ý / 10s</span>
-      </button>
-      <button class="util-btn" id="btnForfeitMatch" ${match.status === 'finished' ? 'disabled' : ''}>
-        <span class="u-ico">${Icons.flag(17)}</span>
-        <span>Bỏ cuộc</span>
-      </button>
-      <button class="util-btn" id="btnToggleLog">
-        <span class="u-ico">${Icons.log(17)}</span>
-        <span>Nhật ký (${match.events?.length || 0})</span>
-      </button>
-    </div>
-
-    ${showEventLog ? `
-      <section class="event-log-box">
-        <div class="section-header">
-          <span style="font-size:13px; font-weight:800;">📋 Diễn biến trận đấu</span>
-          <div style="display:flex; gap:6px;">
-            <button class="btn btn-secondary btn-sm" id="btnCopyLogZalo">Copy Zalo</button>
-            <button class="btn btn-danger btn-sm" id="btnResetMatch">↺ Đấu lại</button>
-          </div>
+    <div class="play-grid-shell ref-grid-shell">
+      <div class="play-area-top">
+        <div class="tie-selector-bar">
+          <select id="selectActiveTie" class="tie-select" aria-label="Chọn cặp đối đầu">${tieOptions}</select>
+          <button id="btnOpenLineupFromRef" class="btn btn-secondary btn-sm">${Icons.teams(14)} Đội hình</button>
         </div>
-        <div class="event-log-list">
-          ${match.events.length ? match.events.map((ev) => `
-            <div class="event-row">
-              <span>${esc(ev.text)}</span>
-              <span class="event-time">${esc(ev.time)}</span>
-            </div>
-          `).join('') : `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px;">Bắt đầu ở 0-0-2!</div>`}
+
+        <div class="match-slots-strip ${tieSum.needsDecider ? 'has-decider' : ''}">
+          ${slotPillsHtml}
+        </div>
+
+        ${renderScoreboardSection(tie, mIdx, false)}
+
+        ${alertsHtml}
+      </div>
+
+      <section class="court-stage-card play-area-court">
+        <div class="court-svg-wrap">${courtSvg}</div>
+        <div class="court-legend-bar">
+          <span><i class="legend-dot server"></i>Giao: <b>${esc(pos.server.name)}</b> (${pos.serveBox === 'right' ? 'Chẵn' : 'Lẻ'})</span>
+          <span><i class="legend-dot receiver"></i>Đỡ: <b>${esc(pos.receiver.name)}</b></span>
+        </div>
+        <div class="court-quick-tools">
+          ${isPreMatch ? `
+            <button class="mini-chip-btn" id="btnCoinToss" style="border-color:rgba(251,191,36,0.55); color:var(--accent-gold);">${Icons.coin(14)} Tung xu Hổ</button>
+            ${isDoubles ? `
+              <button class="mini-chip-btn" id="btnSwapLeft">${Icons.swap(13)} ${esc(leftTeam.shortName)}</button>
+              <button class="mini-chip-btn" id="btnSwapRight">${Icons.swap(13)} ${esc(rightTeam.shortName)}</button>
+            ` : ''}
+            <button class="mini-chip-btn" id="btnManualFlip">${Icons.swap(13)} Lật sân</button>
+            <button class="mini-chip-btn" id="btnSwitchFirstServer">${Icons.pickleball(13)} Đổi giao</button>
+          ` : `
+            <span class="locked-setup-pill">
+              ${Icons.key(12)} Đã khóa người giao & đỡ (Chỉ chỉnh trước khi thi đấu)
+            </span>
+          `}
         </div>
       </section>
-    ` : ''}
+
+      <div class="play-area-actions">
+        ${isDoubles ? `
+          <div class="ref-primary-controls">
+            <button class="ref-big-btn btn-score-point" id="btnScorePoint" ${match.status === 'finished' ? 'disabled' : ''}>
+              <span class="big-main">+1 ĐIỂM</span>
+              <span class="big-sub">Đội giao: ${esc(servingTeamObj.shortName)}</span>
+            </button>
+            <button class="ref-big-btn btn-record-fault" id="btnRecordFault" ${match.status === 'finished' ? 'disabled' : ''}>
+              <span class="big-main">LỖI / MẤT GIAO</span>
+              <span class="big-sub">→ ${faultSubLabel}</span>
+            </button>
+          </div>
+        ` : `
+          <div class="ref-primary-controls rally-mode">
+            <button class="ref-big-btn btn-rally-left" id="btnRallyLeft" ${match.status === 'finished' ? 'disabled' : ''}>
+              <span class="big-main">+1 ${esc(leftTeam.shortName)}</span>
+              <span class="big-sub">Sân Trái (Ăn điểm TT)</span>
+            </button>
+            <button class="ref-big-btn btn-rally-right" id="btnRallyRight" ${match.status === 'finished' ? 'disabled' : ''}>
+              <span class="big-main">+1 ${esc(rightTeam.shortName)}</span>
+              <span class="big-sub">Sân Phải (Ăn điểm TT)</span>
+            </button>
+          </div>
+        `}
+
+        <div class="ref-utility-grid">
+          <button class="util-btn" id="btnUndo" ${!match.history?.length ? 'disabled' : ''}>
+            <span class="u-ico">${Icons.undo(17)}</span>
+            <span>Hoàn tác (${match.history?.length || 0})</span>
+          </button>
+          <button class="util-btn" id="btnTimeoutModal">
+            <span class="u-ico">${Icons.timer(17)}</span>
+            <span>Hội ý / 10s</span>
+          </button>
+          <button class="util-btn" id="btnForfeitMatch" ${match.status === 'finished' ? 'disabled' : ''}>
+            <span class="u-ico">${Icons.flag(16)}</span>
+            <span>Bỏ cuộc</span>
+          </button>
+          <button class="util-btn" id="btnToggleLog">
+            <span class="u-ico">${Icons.log(16)}</span>
+            <span>Nhật ký (${match.events?.length || 0})</span>
+          </button>
+        </div>
+      </div>
+    </div>
   `;
 
   const updateMatch = async (newState) => {
@@ -1141,25 +1131,54 @@ function renderRefereeView() {
   document.getElementById('btnUndo')?.addEventListener('click', () => { SoundFX.undo(); updateMatch(undoLastAction(match)); });
   document.getElementById('btnTimeoutModal')?.addEventListener('click', () => openTimerModal(tie, mIdx));
   document.getElementById('btnForfeitMatch')?.addEventListener('click', () => openForfeitModal(tie, mIdx));
-  document.getElementById('btnToggleLog')?.addEventListener('click', () => { showEventLog = !showEventLog; render(); });
+  document.getElementById('btnToggleLog')?.addEventListener('click', () => openEventLogModal(tie, mIdx, false));
   document.getElementById('btnCopyMatchReport')?.addEventListener('click', () => copyText(buildTieReportText(tie), 'Đã sao chép biên bản Zalo!'));
-  document.getElementById('btnCopyLogZalo')?.addEventListener('click', () => copyText(buildTieReportText(tie), 'Đã sao chép biên bản Zalo!'));
 
   document.getElementById('btnNextMatch')?.addEventListener('click', (e) => {
     prefs.activeMatchIdx = Number(e.currentTarget.dataset.next);
     saveLocalPrefs(prefs);
     render();
   });
+}
 
-  document.getElementById('btnResetMatch')?.addEventListener('click', () => {
+/**
+ * Unified App-Styled Event Log & Match Actions Popup
+ */
+function openEventLogModal(tie, mIdx, readOnly = false) {
+  const match = tie.matches[mIdx];
+  const slot = MATCH_SLOTS[mIdx];
+
+  openModal(`
+    <div class="modal-header">
+      <h3>${Icons.log(18)} Nhật Ký — ${esc(slot.shortLabel)}</h3>
+      <button class="close-modal-btn" data-close-modal>✕</button>
+    </div>
+    <div class="event-log-list" style="max-height:46dvh;">
+      ${match.events.length ? match.events.map((ev) => `
+        <div class="event-row">
+          <span>${esc(ev.text)}</span>
+          <span class="event-time">${esc(ev.time)}</span>
+        </div>
+      `).join('') : `<div style="font-size:12.5px; color:var(--text-muted); text-align:center; padding:12px;">Chưa có diễn biến nào. Trận đấu bắt đầu ở 0 - 0 - 2.</div>`}
+    </div>
+    <div class="form-row">
+      <button class="btn btn-secondary btn-sm" id="btnCopyLogPopupZalo">${Icons.log(14)} Copy biên bản Zalo</button>
+      ${!readOnly ? `<button class="btn btn-danger btn-sm" id="btnResetMatchPopup">${Icons.undo(14)} Đặt lại 0-0</button>` : `<button class="btn btn-primary btn-sm" data-close-modal>Đóng</button>`}
+    </div>
+  `);
+
+  document.getElementById('btnCopyLogPopupZalo')?.addEventListener('click', () => copyText(buildTieReportText(tie), 'Đã sao chép biên bản Zalo!'));
+  document.getElementById('btnResetMatchPopup')?.addEventListener('click', () => {
     openConfirmModal({
       title: 'Đặt lại tỷ số trận đấu',
       message: 'Đặt lại toàn bộ tỷ số và diễn biến của trận này về 0 - 0?',
       confirmLabel: 'Đặt lại về 0-0',
       danger: true,
-      onConfirm: () => {
+      onConfirm: async () => {
         SoundFX.undo();
-        updateMatch(resetMatchState(match));
+        tie.matches[mIdx] = resetMatchState(tie.matches[mIdx]);
+        render();
+        await commitMatchChange(tie, mIdx);
         showToast('Đã đặt lại trận đấu về 0-0');
       },
     });
@@ -2060,7 +2079,7 @@ function openTimerModal(tie, mIdx) {
 
   openModal(`
     <div class="modal-header">
-      <h3>⏱️ Đồng Hồ Trọng Tài & Hội Ý</h3>
+      <h3>${Icons.timer(18)} Đồng Hồ Trọng Tài & Hội Ý</h3>
       <button class="close-modal-btn" data-close-modal>✕</button>
     </div>
     <div class="timer-display" id="liveTimerVal">01:00</div>
@@ -2107,6 +2126,11 @@ function openTimerModal(tie, mIdx) {
 }
 
 function openCoinTossModal(tie, mIdx) {
+  const m = tie.matches[mIdx];
+  if (m.status !== 'ready' || m.scoreA > 0 || m.scoreB > 0) {
+    showToast('Đã vào thi đấu — Đã khóa tung xu & chọn người giao/đỡ!');
+    return;
+  }
   const teamA = getTeam(tie.teamAId);
   const teamB = getTeam(tie.teamBId);
 
@@ -2262,25 +2286,27 @@ function openCoinTossModal(tie, mIdx) {
         <button class="close-modal-btn" data-close-modal>✕</button>
       </div>
 
-      <div class="coin-stage">
-        <div class="coin-3d-viewport">
-          <div class="tiger-coin-3d ${coinClass}" id="tigerCoin3D">
-            <div class="coin-face coin-face-front">
-              <img src="./assets/logo.jpg" alt="Mặt Hổ Bính Dần" />
-            </div>
-            <div class="coin-face coin-face-back">
-              ${Icons.pickleball(44)}
-              <span class="coin-back-title">BÍNH DẦN</span>
+      <div class="coin-modal-grid">
+        <div class="coin-stage">
+          <div class="coin-3d-viewport">
+            <div class="tiger-coin-3d ${coinClass}" id="tigerCoin3D">
+              <div class="coin-face coin-face-front">
+                <img src="./assets/logo.jpg" alt="Mặt Hổ Bính Dần" />
+              </div>
+              <div class="coin-face coin-face-back">
+                ${Icons.pickleball(44)}
+                <span class="coin-back-title">BÍNH DẦN</span>
+              </div>
             </div>
           </div>
+          <div style="font-size:11px; font-weight:800; color:var(--text-secondary); text-align:center;">
+            Mặt trước: Logo Hổ • Mặt sau: Bóng Pickleball
+          </div>
         </div>
-        <div style="font-size:11px; font-weight:800; color:var(--text-secondary);">
-          Mặt trước: Logo Hổ Bính Dần • Mặt sau: Bóng Pickleball 40 lỗ
-        </div>
-      </div>
 
-      ${stepContentHtml}
-    `);
+        ${stepContentHtml}
+      </div>
+    `, 'modal-wide-landscape');
 
     // Bind handlers per phase
     document.getElementById('btnSwapCoinFace')?.addEventListener('click', () => {
@@ -2410,7 +2436,7 @@ function openForfeitModal(tie, mIdx) {
 
   openModal(`
     <div class="modal-header">
-      <h3>🏳️ Xử Thắng Bỏ Cuộc (${pts}-0)</h3>
+      <h3>${Icons.flag(18)} Xử Thắng Bỏ Cuộc (${pts}-0)</h3>
       <button class="close-modal-btn" data-close-modal>✕</button>
     </div>
     <p style="margin:0; font-size:13px; color:var(--text-secondary);">
@@ -2619,7 +2645,7 @@ function openLineupModal(tie) {
 function openEditTieMetaModal(tie) {
   openModal(`
     <div class="modal-header">
-      <h3>✏️ Phân Sân & Trọng Tài</h3>
+      <h3>${Icons.paddle(18)} Phân Sân & Trọng Tài</h3>
       <button class="close-modal-btn" data-close-modal>✕</button>
     </div>
     <div class="form-group">
@@ -2654,7 +2680,7 @@ function openTeamForfeitModal(tie) {
   const teamB = getTeam(tie.teamBId);
   openModal(`
     <div class="modal-header">
-      <h3>🏳️ Xử Đội Bỏ Cuộc (4-0)</h3>
+      <h3>${Icons.flag(18)} Xử Đội Bỏ Cuộc (4-0)</h3>
       <button class="close-modal-btn" data-close-modal>✕</button>
     </div>
     <p style="margin:0; font-size:13px; color:var(--text-secondary);">
@@ -2693,7 +2719,7 @@ function openCreateTieModal() {
   const teamOpts = store.teams.map((t) => `<option value="${t.id}">${esc(t.name)} (Bảng ${esc(t.group)})</option>`).join('');
   openModal(`
     <div class="modal-header">
-      <h3>➕ Tạo Lượt Đối Đầu Mới</h3>
+      <h3>${Icons.paddle(18)} Tạo Lượt Đối Đầu Mới</h3>
       <button class="close-modal-btn" data-close-modal>✕</button>
     </div>
     <div class="form-row">
@@ -2791,7 +2817,7 @@ function openTeamEditorModal(existingTeam) {
   const drawEditor = () => {
     openModal(`
       <div class="modal-header">
-        <h3>${isNew ? '➕ Thêm Đội Mới' : '✏️ Chỉnh Sửa Đội'}</h3>
+        <h3>${Icons.teams(18)} ${isNew ? 'Thêm Đội Mới' : 'Chỉnh Sửa Đội'}</h3>
         <button class="close-modal-btn" data-close-modal>✕</button>
       </div>
       <div class="form-group">
@@ -2899,6 +2925,10 @@ function switchTab(tab) {
 }
 
 function render() {
+  const isLockedView = activeTab === 'referee' || activeTab === 'live';
+  mainEl.classList.toggle('viewport-locked', isLockedView);
+  document.body.classList.toggle('has-locked-view', isLockedView);
+
   if (activeTab === 'live') renderSpectatorLiveView();
   else if (activeTab === 'referee') renderRefereeView();
   else if (activeTab === 'admin') renderAdminDashboard();

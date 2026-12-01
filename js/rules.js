@@ -416,9 +416,10 @@ export function switchCourtEnds(state, isOfficialSwitch = true) {
 
 /**
  * Pre-match setup: swap starting left/right positions of a team's two players.
+ * Locked automatically once the match has started (status !== 'ready').
  */
 export function swapTeamPlayers(state, teamKey) {
-  if (state.status === 'finished') return state;
+  if (state.status !== 'ready' || state.scoreA > 0 || state.scoreB > 0) return state;
   const snapshot = cloneForHistory(state);
   const next = JSON.parse(JSON.stringify(snapshot));
   next.history = [...state.history, snapshot];
@@ -433,10 +434,10 @@ export function swapTeamPlayers(state, teamKey) {
 }
 
 /**
- * Pre-match setup: toggle which team serves first (only allowed at 0-0).
+ * Pre-match setup: toggle which team serves first (ONLY allowed before match starts).
  */
 export function setStartingServer(state, teamKey) {
-  if (state.scoreA > 0 || state.scoreB > 0) return state;
+  if (state.status !== 'ready' || state.scoreA > 0 || state.scoreB > 0) return state;
   const snapshot = cloneForHistory(state);
   const next = JSON.parse(JSON.stringify(snapshot));
   next.history = [...state.history, snapshot];
