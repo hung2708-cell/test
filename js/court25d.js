@@ -324,7 +324,7 @@ export function renderCourt25D({
   const rightLabelPt = project(25.3, 0, 0);
 
   return `
-    <svg class="court-25d-svg" viewBox="0 0 ${VIEW_W} ${VIEW_H}" role="img" aria-label="Sân Pickleball 2.5D với chấm phát sáng người giao và đỡ bóng">
+    <svg class="court-25d-svg" viewBox="0 0 ${VIEW_W} ${VIEW_H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Sân Pickleball 2.5D với chấm phát sáng người giao và đỡ bóng">
       <defs>
         <linearGradient id="apronGrad" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#0F2922" />
