@@ -2886,3 +2886,167 @@ body.has-locked-view {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* ==========================================================================
+   PATCH: TỐI ƯU SÂN TRỌNG TÀI MOBILE + KHÁN GIẢ TO RÕ + ĐỒNG BỘ POPUP
+   ========================================================================== */
+
+/* 1. SÂN TRỌNG TÀI VỪA KHÍT MÀN HÌNH ĐIỆN THOẠI (KHÔNG TRÀN, KHÔNG BỊ BÓP NHỎ) */
+.main-content.viewport-locked {
+  height: calc(100dvh - var(--header-height) - var(--nav-height) - var(--safe-bottom));
+  padding: 5px 6px;
+  overflow: hidden;
+}
+
+.play-grid-shell {
+  grid-template-rows: auto minmax(150px, 1fr) auto;
+  gap: 5px;
+}
+
+.play-area-court {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 4px 4px 5px;
+  min-height: 0;
+}
+
+.court-svg-wrap {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Gỡ bỏ giới hạn max-height cứng 240px để sân tự giãn tối đa theo màn hình điện thoại */
+.play-area-court .court-25d-svg {
+  width: 100% !important;
+  height: 100% !important;
+  max-height: none !important;
+  object-fit: contain;
+}
+
+/* Nút bấm trọng tài gọn gàng hơn trên màn hình dọc để nhường diện tích cho sân */
+.viewport-locked .ref-big-btn {
+  min-height: clamp(48px, 6.8dvh, 60px);
+  padding: 5px 8px;
+}
+
+/* 2. PHẦN KHÁN GIẢ XEM (SPECTATOR VIEW) TO, RÕ NÉT, DỄ NHÌN TỪ XA */
+.spec-grid-shell {
+  grid-template-rows: auto minmax(210px, 1.35fr) auto !important;
+  gap: 8px;
+}
+
+/* Phóng to bảng điểm & tên đội ở chế độ khán giả */
+.spec-grid-shell .scoreboard-card {
+  padding: 10px 10px 9px;
+}
+
+.spec-grid-shell .team-score-name {
+  font-size: clamp(14px, 4.2vw, 18px);
+  font-weight: 950;
+}
+
+.spec-grid-shell .score-number {
+  font-size: clamp(42px, 12vw, 62px) !important;
+  line-height: 0.95;
+  margin: 2px 0;
+}
+
+.spec-grid-shell .callout-value {
+  font-size: clamp(18px, 5vw, 24px) !important;
+  padding: 5px 12px;
+}
+
+.spec-grid-shell .team-serve-status {
+  font-size: 11px;
+  padding: 3px 9px;
+}
+
+/* Tên VĐV trên sân ở màn hình khán giả to rõ hơn */
+.spec-grid-shell .court-player-token text {
+  font-weight: 800;
+}
+
+.spec-grid-shell .spectator-player-row {
+  padding: 9px 10px;
+  font-size: 13px;
+}
+
+.spec-grid-shell .spectator-player-names {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+/* 3. ĐỒNG BỘ 100% TẤT CẢ POPUP / MODAL VỚI NỀN WEB (DARK & OUTDOOR MODE) */
+.modal-backdrop {
+  background: rgba(9, 12, 18, 0.82) !important;
+  backdrop-filter: blur(12px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(140%) !important;
+  padding: 12px max(12px, env(safe-area-inset-right, 0px)) calc(12px + var(--safe-bottom)) max(12px, env(safe-area-inset-left, 0px));
+}
+
+body.outdoor-mode .modal-backdrop {
+  background: rgba(241, 245, 249, 0.82) !important;
+}
+
+.modal-sheet {
+  background: var(--bg-surface) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-strong) !important;
+  border-radius: var(--radius-lg) !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--border-subtle) !important;
+}
+
+/* Thanh header bên trong mọi popup đồng bộ màu nền & viền với top-header */
+.modal-sheet .modal-header {
+  background: var(--bg-surface) !important;
+  border-bottom: 1px solid var(--border-subtle) !important;
+}
+
+.modal-sheet .modal-header h3 {
+  color: var(--text-primary) !important;
+}
+
+/* Đồng bộ toàn bộ thẻ con, ô chọn, nút đóng, input bên trong mọi popup */
+.modal-sheet .card,
+.modal-sheet .coin-step-box,
+.modal-sheet .role-choice-card,
+.modal-sheet .wizard-stepper,
+.modal-sheet .coin-team-pill,
+.modal-sheet .coin-result,
+.modal-sheet .share-link-box {
+  background: var(--bg-card) !important;
+  border: 1px solid var(--border-subtle) !important;
+  color: var(--text-primary) !important;
+}
+
+.modal-sheet .close-modal-btn,
+.modal-sheet .coin-choice-btn {
+  background: var(--bg-elevated) !important;
+  border: 1px solid var(--border-strong) !important;
+  color: var(--text-primary) !important;
+}
+
+.modal-sheet .coin-choice-btn.active,
+.modal-sheet .role-choice-card.selected {
+  background: rgba(249, 115, 22, 0.18) !important;
+  border-color: var(--accent-tiger) !important;
+  color: var(--text-primary) !important;
+}
+
+.modal-sheet .form-input,
+.modal-sheet .form-select {
+  background: var(--bg-card) !important;
+  border: 1px solid var(--border-strong) !important;
+  color: var(--text-primary) !important;
+}
+
+.modal-sheet .form-input:focus,
+.modal-sheet .form-select:focus {
+  border-color: var(--accent-tiger) !important;
+  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.22);
+}
