@@ -1719,8 +1719,8 @@ function renderRulesView() {
     <section class="card">
       <h3 class="section-title">VII. Hướng dẫn xem Sân 2.5D chuẩn QĐ 494</h3>
       <ul class="reg-list">
-        <li><b>Chấm vàng phát sáng (`GIAO #1/#2`):</b> VĐV đang giao bóng từ ô Chẵn (Phải) hoặc Lẻ (Trái).</li>
-        <li><b>Chấm xanh cyan phát sáng (`ĐỠ BÓNG`):</b> VĐV đỡ bóng đứng chéo sân đối diện.</li>
+        <li><b>Chấm vàng phát sáng (GIAO #1/#2):</b> VĐV đang giao bóng từ ô Chẵn (Phải) hoặc Lẻ (Trái).</li>
+        <li><b>Chấm xanh cyan phát sáng (ĐỠ BÓNG):</b> VĐV đỡ bóng đứng chéo sân đối diện.</li>
         <li><b>Khởi đầu trận đôi:</b> Đọc tỷ số <span class="reg-highlight">0 - 0 - 2</span> (đội giao đầu có 1 lượt giao trước khi Side-Out).</li>
       </ul>
     </section>
