@@ -2970,18 +2970,124 @@ body.has-locked-view {
 .spec-grid-shell .court-player-token text {
   font-weight: 800;
 }
+/* ==========================================================================
+   PATCH: GỠ KHÓA MÀN HÌNH (CUỘN TỰ NHIÊN) + TỰ CO GIÃN THEO MÀN HÌNH + POPUP ĐỒNG BỘ
+   ========================================================================== */
+
+/* 1. GỠ BỎ HOÀN TOÀN KHÓA MÀN HÌNH (UNLOCK VIEWPORT) */
+body.has-locked-view {
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  height: auto !important;
+  min-height: 100dvh;
+}
+
+.main-content,
+.main-content.viewport-locked {
+  height: auto !important;
+  min-height: calc(100dvh - var(--header-height) - var(--nav-height) - var(--safe-bottom));
+  padding: 8px 8px calc(var(--nav-height) + var(--safe-bottom) + 18px) !important;
+  overflow: visible !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+}
+
+.play-grid-shell,
+.spec-grid-shell {
+  display: flex !important;
+  flex-direction: column !important;
+  height: auto !important;
+  overflow: visible !important;
+  gap: 8px !important;
+}
+
+.play-area-top,
+.play-area-court,
+.play-area-actions {
+  width: 100%;
+  height: auto !important;
+  overflow: visible !important;
+}
+
+/* 2. SÂN 2.5D TỰ CO GIÃN ĐÚNG TỶ LỆ THEO BỀ NGANG MÀN HÌNH ĐIỆN THOẠI */
+.play-area-court {
+  padding: 6px 6px 8px !important;
+}
+
+.court-svg-wrap {
+  width: 100%;
+  height: auto !important;
+  display: block;
+  overflow: visible;
+}
+
+/* SVG tự co giãn tỷ lệ 640:340 theo chiều rộng màn hình (100% width, auto height) */
+.court-25d-svg,
+.play-area-court .court-25d-svg {
+  width: 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  aspect-ratio: 640 / 340;
+  display: block;
+}
+
+/* Màn hình ngang (Landscape) trên điện thoại/tablet: chia 2 cột cạnh nhau, vẫn cuộn mượt */
+@media (orientation: landscape) and (min-width: 560px) {
+  .play-grid-shell,
+  .spec-grid-shell {
+    display: grid !important;
+    grid-template-columns: 1.25fr 1fr;
+    grid-template-areas:
+      "court top"
+      "court actions";
+    align-items: start;
+    gap: 10px !important;
+  }
+
+  .play-area-court {
+    position: sticky;
+    top: calc(var(--header-height) + 8px);
+  }
+}
+
+/* 3. PHẦN KHÁN GIẢ XEM (SPECTATOR VIEW) TO, RÕ NÉT */
+.spec-grid-shell .scoreboard-card {
+  padding: 12px 10px;
+}
+
+.spec-grid-shell .team-score-name {
+  font-size: clamp(15px, 4.4vw, 20px);
+  font-weight: 950;
+}
+
+.spec-grid-shell .score-number {
+  font-size: clamp(46px, 13vw, 68px) !important;
+  line-height: 0.95;
+  margin: 4px 0;
+}
+
+.spec-grid-shell .callout-value {
+  font-size: clamp(19px, 5.2vw, 26px) !important;
+  padding: 6px 14px;
+}
+
+.spec-grid-shell .team-serve-status {
+  font-size: 11.5px;
+  padding: 3px 10px;
+}
 
 .spec-grid-shell .spectator-player-row {
-  padding: 9px 10px;
-  font-size: 13px;
+  padding: 10px 12px;
+  font-size: 13.5px;
 }
 
 .spec-grid-shell .spectator-player-names {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 800;
 }
 
-/* 3. ĐỒNG BỘ 100% TẤT CẢ POPUP / MODAL VỚI NỀN WEB (DARK & OUTDOOR MODE) */
+/* 4. ĐỒNG BỘ 100% TẤT CẢ POPUP / MODAL VỚI NỀN WEB (DARK & OUTDOOR MODE) */
 .modal-backdrop {
   background: rgba(9, 12, 18, 0.82) !important;
   backdrop-filter: blur(12px) saturate(140%) !important;
@@ -3001,7 +3107,6 @@ body.outdoor-mode .modal-backdrop {
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--border-subtle) !important;
 }
 
-/* Thanh header bên trong mọi popup đồng bộ màu nền & viền với top-header */
 .modal-sheet .modal-header {
   background: var(--bg-surface) !important;
   border-bottom: 1px solid var(--border-subtle) !important;
@@ -3011,7 +3116,6 @@ body.outdoor-mode .modal-backdrop {
   color: var(--text-primary) !important;
 }
 
-/* Đồng bộ toàn bộ thẻ con, ô chọn, nút đóng, input bên trong mọi popup */
 .modal-sheet .card,
 .modal-sheet .coin-step-box,
 .modal-sheet .role-choice-card,
@@ -3050,3 +3154,4 @@ body.outdoor-mode .modal-backdrop {
   border-color: var(--accent-tiger) !important;
   box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.22);
 }
+
