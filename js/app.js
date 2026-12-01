@@ -24,7 +24,7 @@ import {
 } from './rules.js';
 
 import { summarizeTie, computeGroupStandings } from './standings.js';
-import { renderCourt25D } from './court25d.js';
+import { renderCourt25D } from './court25d.js?v=20261201-v4';
 import { renderBracketView, syncBracketProgression, getCourtAvailability } from './bracket.js';
 import { Icons } from './icons.js';
 import { SoundFX } from './sound.js';

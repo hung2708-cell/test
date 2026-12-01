@@ -13,7 +13,7 @@
 import { getCourtPositions } from './rules.js';
 
 const VIEW_W = 640;
-const VIEW_H = 340;
+const VIEW_H = 385;
 
 /**
  * Project 3D court coordinates (in feet) to 2D SVG coordinates.
@@ -23,9 +23,9 @@ const VIEW_H = 340;
  */
 function project(x, y, z = 0) {
   const t = (y + 14) / 28; // 0 (far) -> 1 (near)
-  const scale = 0.72 + 0.36 * t;
-  const sx = VIEW_W / 2 + x * 10.2 * scale;
-  const sy = 56 + Math.pow(Math.max(0, t), 1.12) * 234 - z * 12.2 * scale;
+  const scale = 0.76 + 0.34 * t;
+  const sx = VIEW_W / 2 + x * 10.6 * scale;
+  const sy = 34 + Math.pow(Math.max(0, t), 1.08) * 308 - z * 13.5 * scale;
   return { x: Number(sx.toFixed(1)), y: Number(sy.toFixed(1)), scale };
 }
 
@@ -187,7 +187,7 @@ export function renderCourt25D({
   // Slab edge (3D thickness below near apron y = +14)
   const nearBL = project(-27, 14, 0);
   const nearBR = project(27, 14, 0);
-  const slabH = 14;
+  const slabH = 16;
   const slabPoints = `${nearBL.x},${nearBL.y} ${nearBR.x},${nearBR.y} ${nearBR.x},${nearBR.y + slabH} ${nearBL.x},${nearBL.y + slabH}`;
 
   // Left & Right tapered slab sides
@@ -227,7 +227,7 @@ export function renderCourt25D({
       : isRecv
       ? 'rgba(103, 232, 249, 0.92)'
       : 'rgba(255, 255, 255, 0.34)';
-    return `<text x="${pt.x}" y="${pt.y + 3}" text-anchor="middle" fill="${fill}" font-size="${(10.5 * pt.scale).toFixed(1)}" font-weight="700" letter-spacing="0.8" font-family="system-ui, -apple-system, sans-serif">${b.text}</text>`;
+    return `<text x="${pt.x}" y="${pt.y + 4}" text-anchor="middle" fill="${fill}" font-size="${(11.6 * pt.scale).toFixed(1)}" font-weight="800" letter-spacing="0.8" font-family="system-ui, -apple-system, sans-serif">${b.text}</text>`;
   }).join('');
 
   // Render glowing player dots
@@ -239,7 +239,7 @@ export function renderCourt25D({
     const isReceiver = p.role === 'receiver';
     const isKeyRole = isServer || isReceiver;
 
-    const r = (isKeyRole ? 12.5 : 9.2) * s;
+    const r = (isKeyRole ? 13.8 : 10.2) * s;
     const coreFill = isServer
       ? 'url(#serverOrb)'
       : isReceiver
@@ -250,7 +250,7 @@ export function renderCourt25D({
     const ringClass = isServer ? 'pulse-ring-server' : isReceiver ? 'pulse-ring-receiver' : '';
 
     // Nameplate offset: push slightly up for far players or down for near players to keep clean
-    const pillY = p.y < 0 ? body.y - r - 15 : body.y + r + 15;
+    const pillY = p.y < 0 ? body.y - r - 17 : body.y + r + 17;
     const pillText = truncateName(p.name, 12);
     const roleTag = isServer
       ? (pos.mode === 'doubles' ? `GIAO #${p.serverNumber}` : 'GIAO')
@@ -258,7 +258,7 @@ export function renderCourt25D({
       ? 'ĐỠ BÓNG'
       : '';
 
-    const pillW = Math.max(66, pillText.length * 6.5 + 16);
+    const pillW = Math.max(72, pillText.length * 7.1 + 18);
     const pillBg = isServer
       ? 'rgba(120, 53, 15, 0.92)'
       : isReceiver
@@ -289,23 +289,23 @@ export function renderCourt25D({
         <circle cx="${(body.x - r * 0.28).toFixed(1)}" cy="${(body.y - r * 0.3).toFixed(1)}" r="${(r * 0.28).toFixed(1)}" fill="rgba(255,255,255,0.75)" />
 
         ${isServer ? `
-          <text x="${body.x}" y="${body.y + 4}" text-anchor="middle" fill="#1C1917" font-size="${(11.5 * s).toFixed(1)}" font-weight="900" font-family="system-ui, sans-serif">${pos.mode === 'doubles' ? p.serverNumber : '●'}</text>
+          <text x="${body.x}" y="${body.y + 4.5}" text-anchor="middle" fill="#1C1917" font-size="${(12.8 * s).toFixed(1)}" font-weight="900" font-family="system-ui, sans-serif">${pos.mode === 'doubles' ? p.serverNumber : '●'}</text>
         ` : isReceiver ? `
-          <text x="${body.x}" y="${body.y + 3.5}" text-anchor="middle" fill="#083344" font-size="${(9.5 * s).toFixed(1)}" font-weight="900" font-family="system-ui, sans-serif">ĐỠ</text>
+          <text x="${body.x}" y="${body.y + 4}" text-anchor="middle" fill="#083344" font-size="${(10.5 * s).toFixed(1)}" font-weight="900" font-family="system-ui, sans-serif">ĐỠ</text>
         ` : ''}
 
         <!-- Role Micro-Badge above orb for Server & Receiver -->
         ${roleTag ? `
-          <g transform="translate(${body.x}, ${p.y < 0 ? body.y + r + 12 : body.y - r - 12})">
-            <rect x="-30" y="-8.5" width="60" height="15" rx="7.5" fill="${isServer ? '#F59E0B' : '#06B6D4'}" stroke="#FFF" stroke-width="0.8" />
-            <text x="0" y="2.5" text-anchor="middle" fill="#0B0D11" font-size="8.6" font-weight="900" letter-spacing="0.4" font-family="system-ui, sans-serif">${roleTag}</text>
+          <g transform="translate(${body.x}, ${p.y < 0 ? body.y + r + 13 : body.y - r - 13})">
+            <rect x="-33" y="-9.5" width="66" height="17" rx="8.5" fill="${isServer ? '#F59E0B' : '#06B6D4'}" stroke="#FFF" stroke-width="0.9" />
+            <text x="0" y="3" text-anchor="middle" fill="#0B0D11" font-size="9.4" font-weight="900" letter-spacing="0.4" font-family="system-ui, sans-serif">${roleTag}</text>
           </g>
         ` : ''}
 
         <!-- Floating Player Nameplate -->
         <g transform="translate(${body.x}, ${pillY})">
-          <rect x="${(-pillW / 2).toFixed(1)}" y="-10" width="${pillW.toFixed(1)}" height="19" rx="9.5" fill="${pillBg}" stroke="${pillStroke}" stroke-width="1.1" />
-          <text x="0" y="3" text-anchor="middle" fill="#FFFFFF" font-size="10.2" font-weight="700" font-family="system-ui, -apple-system, sans-serif">${escapeXml(pillText)}</text>
+          <rect x="${(-pillW / 2).toFixed(1)}" y="-11" width="${pillW.toFixed(1)}" height="21" rx="10.5" fill="${pillBg}" stroke="${pillStroke}" stroke-width="1.2" />
+          <text x="0" y="3.5" text-anchor="middle" fill="#FFFFFF" font-size="11.2" font-weight="800" font-family="system-ui, -apple-system, sans-serif">${escapeXml(pillText)}</text>
         </g>
       </g>
     `;

@@ -2575,7 +2575,7 @@ body.has-locked-view {
   width: 100%;
   height: auto;
   max-height: none;
-  aspect-ratio: 640 / 340;
+  aspect-ratio: 640 / 385;
   display: block;
 }
 
@@ -2955,7 +2955,7 @@ body.has-locked-view {
   width: 100% !important;
   height: auto !important;
   max-height: none !important;
-  aspect-ratio: 640 / 340;
+  aspect-ratio: 640 / 385;
   display: block;
 }
 
@@ -3622,5 +3622,48 @@ body.outdoor-mode .ref-court-pill.active {
   .play-grid-shell .play-area-court {
     position: sticky;
     top: calc(var(--header-height) + 6px);
+  }
+}
+
+/* 6. Larger Edge-to-Edge 2.5D Court on Mobile Portrait (Zero impact on buttons/controls) */
+@media (orientation: portrait) and (max-width: 560px) {
+  .play-grid-shell .play-area-court {
+    width: calc(100% + 12px);
+    margin-left: -6px;
+    margin-right: -6px;
+    padding: 4px 2px 8px !important;
+    border-radius: 14px;
+  }
+
+  .play-grid-shell .court-svg-wrap {
+    width: 100%;
+    padding: 0;
+  }
+
+  .play-grid-shell .court-25d-svg {
+    width: 100% !important;
+    min-height: 222px;
+    aspect-ratio: 640 / 385;
+  }
+
+  .play-grid-shell .court-legend-bar {
+    padding: 5px 8px 2px;
+    font-size: 11px;
+  }
+
+  .play-grid-shell .court-quick-tools {
+    padding: 0 6px 2px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .play-grid-shell .play-area-court {
+    padding: 4px 4px 6px !important;
+  }
+
+  .play-grid-shell .court-25d-svg {
+    max-height: calc(100dvh - var(--header-height) - var(--nav-height) - 66px) !important;
+    width: 100% !important;
+    margin: 0 auto;
   }
 }
