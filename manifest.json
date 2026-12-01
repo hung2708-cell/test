@@ -1,0 +1,17 @@
+{
+  "name": "Bính Dần Pickleball — Quản Lý & Trọng Tài",
+  "short_name": "Bính Dần Pick",
+  "description": "Ứng dụng quản lý giải đấu và điều hành trọng tài Pickleball 2.5D chuẩn Điều lệ Giải Bính Dần & QĐ 494/QĐ-TDTTVN",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B0D11",
+  "theme_color": "#F97316",
+  "icons": [
+    {
+      "src": "./assets/logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}
