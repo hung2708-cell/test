@@ -441,6 +441,1617 @@
   ],
   "ties": [
     {
+      "id": "tie_cat_team_sb_sf2",
+      "stage": "knockout",
+      "formatType": "TEAM",
+      "categoryId": "cat_team",
+      "bestOf": 4,
+      "series": "B",
+      "bracketKey": "SB_SF2",
+      "roundLabel": "Serie B • Bán kết 2",
+      "group": "SB",
+      "courtName": "Sân 4",
+      "refereeName": "Trọng tài sân",
+      "teamAId": "t_longho",
+      "teamBId": "t_holua",
+      "lineupA": [
+        [
+          "lh_f1",
+          "lh_f2"
+        ],
+        [
+          "lh_m1",
+          "lh_m2"
+        ],
+        [
+          "lh_m3",
+          "lh_f3"
+        ],
+        [
+          "lh_m4",
+          "lh_f4"
+        ]
+      ],
+      "lineupB": [
+        [
+          "hl_f1",
+          "hl_f2"
+        ],
+        [
+          "hl_m1",
+          "hl_m2"
+        ],
+        [
+          "hl_m3",
+          "hl_f3"
+        ],
+        [
+          "hl_m4",
+          "hl_f4"
+        ]
+      ],
+      "singlesOrderA": [
+        {
+          "id": "lh_m1",
+          "name": "Hoàng Long",
+          "gender": "M"
+        },
+        {
+          "id": "lh_f1",
+          "name": "Bích Ngọc",
+          "gender": "F"
+        },
+        {
+          "id": "lh_m2",
+          "name": "Thế Anh",
+          "gender": "M"
+        },
+        {
+          "id": "lh_f2",
+          "name": "Thảo My",
+          "gender": "F"
+        }
+      ],
+      "singlesOrderB": [
+        {
+          "id": "hl_m1",
+          "name": "Xuân Bách",
+          "gender": "M"
+        },
+        {
+          "id": "hl_f1",
+          "name": "Kiều Oanh",
+          "gender": "F"
+        },
+        {
+          "id": "hl_m2",
+          "name": "Khắc Tiệp",
+          "gender": "M"
+        },
+        {
+          "id": "hl_f2",
+          "name": "Thanh Trúc",
+          "gender": "F"
+        }
+      ],
+      "matches": [
+        {
+          "stage": "knockout",
+          "mode": "doubles",
+          "scoringType": "sideout",
+          "targetScore": 15,
+          "switchAtScore": 8,
+          "winByTwo": true,
+          "maxScore": 18,
+          "rotationInterval": 0,
+          "scoreA": 3,
+          "scoreB": 0,
+          "servingTeam": "A",
+          "serverNumber": 2,
+          "activeServerCourt": "left",
+          "evenPlayerIdx": {
+            "A": 1,
+            "B": 0
+          },
+          "leftSideTeam": "A",
+          "courtSwitched": false,
+          "pendingCourtSwitch": false,
+          "singlesOrderA": [],
+          "singlesOrderB": [],
+          "pendingRotationAlert": null,
+          "playersA": [
+            "Bích Ngọc",
+            "Thảo My"
+          ],
+          "playersB": [
+            "Kiều Oanh",
+            "Thanh Trúc"
+          ],
+          "timeoutsLeft": {
+            "A": 2,
+            "B": 2
+          },
+          "status": "live",
+          "winner": null,
+          "forfeitBy": null,
+          "events": [
+            {
+              "time": "09:58:31",
+              "type": "point",
+              "team": "A",
+              "callout": "3 - 0 - 2",
+              "text": "Bên A ghi điểm — Tỷ số gọi: 3 - 0 - 2"
+            },
+            {
+              "time": "09:58:30",
+              "type": "point",
+              "team": "A",
+              "callout": "2 - 0 - 2",
+              "text": "Bên A ghi điểm — Tỷ số gọi: 2 - 0 - 2"
+            },
+            {
+              "time": "09:58:23",
+              "type": "point",
+              "team": "A",
+              "callout": "1 - 0 - 2",
+              "text": "Bên A ghi điểm — Tỷ số gọi: 1 - 0 - 2"
+            }
+          ],
+          "startedAt": "2026-12-02T02:58:23.318Z",
+          "finishedAt": null,
+          "history": [
+            {
+              "stage": "knockout",
+              "mode": "doubles",
+              "scoringType": "sideout",
+              "targetScore": 15,
+              "switchAtScore": 8,
+              "winByTwo": true,
+              "maxScore": 18,
+              "rotationInterval": 0,
+              "scoreA": 0,
+              "scoreB": 0,
+              "servingTeam": "A",
+              "serverNumber": 2,
+              "activeServerCourt": "right",
+              "evenPlayerIdx": {
+                "A": 0,
+                "B": 0
+              },
+              "leftSideTeam": "A",
+              "courtSwitched": false,
+              "pendingCourtSwitch": false,
+              "singlesOrderA": [],
+              "singlesOrderB": [],
+              "pendingRotationAlert": null,
+              "playersA": [
+                "Bích Ngọc",
+                "Thảo My"
+              ],
+              "playersB": [
+                "Kiều Oanh",
+                "Thanh Trúc"
+              ],
+              "timeoutsLeft": {
+                "A": 2,
+                "B": 2
+              },
+              "status": "ready",
+              "winner": null,
+              "forfeitBy": null,
+              "events": [],
+              "startedAt": null,
+              "finishedAt": null
+            },
+            {
+              "stage": "knockout",
+              "mode": "doubles",
+              "scoringType": "sideout",
+              "targetScore": 15,
+              "switchAtScore": 8,
+              "winByTwo": true,
+              "maxScore": 18,
+              "rotationInterval": 0,
+              "scoreA": 1,
+              "scoreB": 0,
+              "servingTeam": "A",
+              "serverNumber": 2,
+              "activeServerCourt": "left",
+              "evenPlayerIdx": {
+                "A": 1,
+                "B": 0
+              },
+              "leftSideTeam": "A",
+              "courtSwitched": false,
+              "pendingCourtSwitch": false,
+              "singlesOrderA": [],
+              "singlesOrderB": [],
+              "pendingRotationAlert": null,
+              "playersA": [
+                "Bích Ngọc",
+                "Thảo My"
+              ],
+              "playersB": [
+                "Kiều Oanh",
+                "Thanh Trúc"
+              ],
+              "timeoutsLeft": {
+                "A": 2,
+                "B": 2
+              },
+              "status": "live",
+              "winner": null,
+              "forfeitBy": null,
+              "events": [
+                {
+                  "time": "09:58:23",
+                  "type": "point",
+                  "team": "A",
+                  "callout": "1 - 0 - 2",
+                  "text": "Bên A ghi điểm — Tỷ số gọi: 1 - 0 - 2"
+                }
+              ],
+              "startedAt": "2026-12-02T02:58:23.318Z",
+              "finishedAt": null
+            },
+            {
+              "stage": "knockout",
+              "mode": "doubles",
+              "scoringType": "sideout",
+              "targetScore": 15,
+              "switchAtScore": 8,
+              "winByTwo": true,
+              "maxScore": 18,
+              "rotationInterval": 0,
+              "scoreA": 2,
+              "scoreB": 0,
+              "servingTeam": "A",
+              "serverNumber": 2,
+              "activeServerCourt": "right",
+              "evenPlayerIdx": {
+                "A": 0,
+                "B": 0
+              },
+              "leftSideTeam": "A",
+              "courtSwitched": false,
+              "pendingCourtSwitch": false,
+              "singlesOrderA": [],
+              "singlesOrderB": [],
+              "pendingRotationAlert": null,
+              "playersA": [
+                "Bích Ngọc",
+                "Thảo My"
+              ],
+              "playersB": [
+                "Kiều Oanh",
+                "Thanh Trúc"
+              ],
+              "timeoutsLeft": {
+                "A": 2,
+                "B": 2
+              },
+              "status": "live",
+              "winner": null,
+              "forfeitBy": null,
+              "events": [
+                {
+                  "time": "09:58:30",
+                  "type": "point",
+                  "team": "A",
+                  "callout": "2 - 0 - 2",
+                  "text": "Bên A ghi điểm — Tỷ số gọi: 2 - 0 - 2"
+                },
+                {
+                  "time": "09:58:23",
+                  "type": "point",
+                  "team": "A",
+                  "callout": "1 - 0 - 2",
+                  "text": "Bên A ghi điểm — Tỷ số gọi: 1 - 0 - 2"
+                }
+              ],
+              "startedAt": "2026-12-02T02:58:23.318Z",
+              "finishedAt": null
+            }
+          ]
+        },
+        {
+          "stage": "knockout",
+          "mode": "doubles",
+          "scoringType": "sideout",
+          "targetScore": 15,
+          "switchAtScore": 8,
+          "winByTwo": true,
+          "maxScore": 18,
+          "rotationInterval": 0,
+          "scoreA": 0,
+          "scoreB": 0,
+          "servingTeam": "A",
+          "serverNumber": 2,
+          "activeServerCourt": "right",
+          "evenPlayerIdx": {
+            "A": 0,
+            "B": 0
+          },
+          "leftSideTeam": "A",
+          "courtSwitched": false,
+          "pendingCourtSwitch": false,
+          "singlesOrderA": [],
+          "singlesOrderB": [],
+          "pendingRotationAlert": null,
+          "playersA": [
+            "Hoàng Long",
+            "Thế Anh"
+          ],
+          "playersB": [
+            "Xuân Bách",
+            "Khắc Tiệp"
+          ],
+          "timeoutsLeft": {
+            "A": 2,
+            "B": 2
+          },
+          "status": "ready",
+          "winner": null,
+          "forfeitBy": null,
+          "events": [],
+          "history": [],
+          "startedAt": null,
+          "finishedAt": null
+        },
+        {
+          "stage": "knockout",
+          "mode": "doubles",
+          "scoringType": "sideout",
+          "targetScore": 15,
+          "switchAtScore": 8,
+          "winByTwo": true,
+          "maxScore": 18,
+          "rotationInterval": 0,
+          "scoreA": 0,
+          "scoreB": 0,
+          "servingTeam": "A",
+          "serverNumber": 2,
+          "activeServerCourt": "right",
+          "evenPlayerIdx": {
+            "A": 0,
+            "B": 0
+          },
+          "leftSideTeam": "A",
+          "courtSwitched": false,
+          "pendingCourtSwitch": false,
+          "singlesOrderA": [],
+          "singlesOrderB": [],
+          "pendingRotationAlert": null,
+          "playersA": [
+            "Việt Hoàng",
+            "Yến Nhi"
+          ],
+          "playersB": [
+            "Tấn Phát",
+            "Tú Anh"
+          ],
+          "timeoutsLeft": {
+            "A": 2,
+            "B": 2
+          },
+          "status": "ready",
+          "winner": null,
+          "forfeitBy": null,
+          "events": [],
+          "history": [],
+          "startedAt": null,
+          "finishedAt": null
+        },
+        {
+          "stage": "knockout",
+          "mode": "doubles",
+          "scoringType": "sideout",
+          "targetScore": 15,
+          "switchAtScore": 8,
+          "winByTwo": true,
+          "maxScore": 18,
+          "rotationInterval": 0,
+          "scoreA": 0,
+          "scoreB": 0,
+          "servingTeam": "A",
+          "serverNumber": 2,
+          "activeServerCourt": "right",
+          "evenPlayerIdx": {
+            "A": 0,
+            "B": 0
+          },
+          "leftSideTeam": "A",
+          "courtSwitched": false,
+          "pendingCourtSwitch": false,
+          "singlesOrderA": [],
+          "singlesOrderB": [],
+          "pendingRotationAlert": null,
+          "playersA": [
+            "Minh Triết",
+            "Gia Hân"
+          ],
+          "playersB": [
+            "Mạnh Cường",
+            "Ngọc Diệp"
+          ],
+          "timeoutsLeft": {
+            "A": 2,
+            "B": 2
+          },
+          "status": "ready",
+          "winner": null,
+          "forfeitBy": null,
+          "events": [],
+          "history": [],
+          "startedAt": null,
+          "finishedAt": null
+        },
+        {
+          "stage": "knockout",
+          "mode": "singles_decider",
+          "scoringType": "rally",
+          "targetScore": 21,
+          "switchAtScore": 11,
+          "winByTwo": false,
+          "maxScore": 21,
+          "rotationInterval": 4,
+          "scoreA": 0,
+          "scoreB": 0,
+          "servingTeam": "A",
+          "serverNumber": 1,
+          "activeServerCourt": "right",
+          "evenPlayerIdx": {
+            "A": 0,
+            "B": 0
+          },
+          "leftSideTeam": "A",
+          "courtSwitched": false,
+          "pendingCourtSwitch": false,
+          "singlesOrderA": [
+            {
+              "id": "lh_m1",
+              "name": "Hoàng Long",
+              "gender": "M"
+            },
+            {
+              "id": "lh_f1",
+              "name": "Bích Ngọc",
+              "gender": "F"
+            },
+            {
+              "id": "lh_m2",
+              "name": "Thế Anh",
+              "gender": "M"
+            },
+            {
+              "id": "lh_f2",
+              "name": "Thảo My",
+              "gender": "F"
+            }
+          ],
+          "singlesOrderB": [
+            {
+              "id": "hl_m1",
+              "name": "Xuân Bách",
+              "gender": "M"
+            },
+            {
+              "id": "hl_f1",
+              "name": "Kiều Oanh",
+              "gender": "F"
+            },
+            {
+              "id": "hl_m2",
+              "name": "Khắc Tiệp",
+              "gender": "M"
+            },
+            {
+              "id": "hl_f2",
+              "name": "Thanh Trúc",
+              "gender": "F"
+            }
+          ],
+          "pendingRotationAlert": null,
+          "playersA": [
+            "Hoàng Long"
+          ],
+          "playersB": [
+            "Xuân Bách"
+          ],
+          "timeoutsLeft": {
+            "A": 2,
+            "B": 2
+          },
+          "status": "ready",
+          "winner": null,
+          "forfeitBy": null,
+          "events": [],
+          "history": [],
+          "startedAt": null,
+          "finishedAt": null
+        }
+      ],
+      "teamForfeitBy": null,
+      "createdAt": "2026-12-02T02:57:53.221Z"
+    },
+    {
+      "id": "tie_cat_team_sb_sf1",
+      "stage": "knockout",
+      "formatType": "TEAM",
+      "categoryId": "cat_team",
+      "bestOf": 4,
+      "series": "B",
+      "bracketKey": "SB_SF1",
+      "roundLabel": "Serie B • Bán kết 1",
+      "group": "SB",
+      "courtName": "Sân 3",
+      "refereeName": "Trọng tài sân",
+      "teamAId": "t_sonlam",
+      "teamBId": "t_manhlong",
+      "lineupA": [
+        [
+          "sl_f1",
+          "sl_f2"
+        ],
+        [
+          "sl_m1",
+          "sl_m2"
+        ],
+        [
+          "sl_m3",
+          "sl_f3"
+        ],
+        [
+          "sl_m4",
+          "sl_f4"
+        ]
+      ],
+      "lineupB": [
+        [
+          "ml_f1",
+          "ml_f2"
+        ],
+        [
+          "ml_m1",
+          "ml_m2"
+        ],
+        [
+          "ml_m3",
+          "ml_f3"
+        ],
+        [
+          "ml_m4",
+          "ml_f4"
+        ]
+      ],
+      "singlesOrderA": [
+        {
+          "id": "sl_m1",
+          "name": "Thanh Tùng",
+          "gender": "M"
+        },
+        {
+          "id": "sl_f1",
+          "name": "Lan Phương",
+          "gender": "F"
+        },
+        {
+          "id": "sl_m2",
+          "name": "Hữu Phước",
+          "gender": "M"
+        },
+        {
+          "id": "sl_f2",
+          "name": "Mỹ Linh",
+          "gender": "F"
+        }
+      ],
+      "singlesOrderB": [
+        {
+          "id": "ml_m1",
+          "name": "Bảo Khánh",
+          "gender": "M"
+        },
+        {
+          "id": "ml_f1",
+          "name": "Lan Anh",
+          "gender": "F"
+        },
+        {
+          "id": "ml_m2",
+          "name": "Trọng Nghĩa",
+          "gender": "M"
+        },
+        {
+          "id": "ml_f2",
+          "name": "Hoài Thương",
+          "gender": "F"
+        }
+      ],
+      "matches": [
+        {
+          "stage": "knockout",
+          "mode": "doubles",
+          "scoringType": "sideout",
+          "targetScore": 15,
+          "switchAtScore": 8,
+          "winByTwo": true,
+          "maxScore": 18,
+          "rotationInterval": 0,
+          "scoreA": 0,
+          "scoreB": 0,
+          "servingTeam": "A",
+          "serverNumber": 2,
+          "activeServerCourt": "right",
+          "evenPlayerIdx": {
+            "A": 0,
+            "B": 0
+          },
+          "leftSideTeam": "A",
+          "courtSwitched": false,
+          "pendingCourtSwitch": false,
+          "singlesOrderA": [],
+          "singlesOrderB": [],
+          "pendingRotationAlert": null,
+          "playersA": [
+            "Lan Phương",
+            "Mỹ Linh"
+          ],
+          "playersB": [
+            "Lan Anh",
+            "Hoài Thương"
+          ],
+          "timeoutsLeft": {
+            "A": 2,
+            "B": 2
+          },
+          "status": "ready",
+          "winner": null,
+          "forfeitBy": null,
+          "events": [],
+          "history": [],
+          "startedAt": null,
+          "finishedAt": null
+        },
+        {
+          "stage": "knockout",
+          "mode": "doubles",
+          "scoringType": "sideout",
+          "targetScore": 15,
+          "switchAtScore": 8,
+          "winByTwo": true,
+          "maxScore": 18,
+          "rotationInterval": 0,
+          "scoreA": 0,
+          "scoreB": 0,
+          "servingTeam": "A",
+          "serverNumber": 2,
+          "activeServerCourt": "right",
+          "evenPlayerIdx": {
+            "A": 0,
+            "B": 0
+          },
+          "leftSideTeam": "A",
+          "courtSwitched": false,
+          "pendingCourtSwitch": false,
+          "singlesOrderA": [],
+          "singlesOrderB": [],
+          "pendingRotationAlert": null,
+          "playersA": [
+            "Thanh Tùng",
+            "Hữu Phước"
+          ],
+          "playersB": [
+            "Bảo Khánh",
+            "Trọng Nghĩa"
+          ],
+          "timeoutsLeft": {
+            "A": 2,
+            "B": 2
+          },
+          "status": "ready",
+          "winner": null,
+          "forfeitBy": null,
+          "events": [],
+          "history": [],
+          "startedAt": null,
+          "finishedAt": null
+        },
+        {
+          "stage": "knockout",
+          "mode": "doubles",
+          "scoringType": "sideout",
+          "targetScore": 15,
+          "switchAtScore": 8,
+          "winByTwo": true,
+          "maxScore": 18,
+          "rotationInterval": 0,
+          "scoreA": 0,
+          "scoreB": 0,
+          "servingTeam": "A",
+          "serverNumber": 2,
+          "activeServerCourt": "right",
+          "evenPlayerIdx": {
+            "A": 0,
+            "B": 0
+          },
+          "leftSideTeam": "A",
+          "courtSwitched": false,
+          "pendingCourtSwitch": false,
+          "singlesOrderA": [],
+          "singlesOrderB": [],
+          "pendingRotationAlert": null,
+          "playersA": [
+            "Anh Dũng",
+            "Bảo Ngọc"
+          ],
+          "playersB": [
+            "Hồng Sơn",
+            "Thu Trang"
+          ],
+          "timeoutsLeft": {
+            "A": 2,
+            "B": 2
+          },
+          "status": "ready",
+          "winner": null,
+          "forfeitBy": null,
+          "events": [],
+          "history": [],
+          "startedAt": null,
+          "finishedAt": null
+        },
+        {
+          "stage": "knockout",
+          "mode": "doubles",
+          "scoringType": "sideout",
+          "targetScore": 15,
+          "switchAtScore": 8,
+          "winByTwo": true,
+          "maxScore": 18,
+          "rotationInterval": 0,
+          "scoreA": 0,
+          "scoreB": 0,
+          "servingTeam": "A",
+          "serverNumber": 2,
+          "activeServerCourt": "right",
+          "evenPlayerIdx": {
+            "A": 0,
+            "B": 0
+          },
+          "leftSideTeam": "A",
+          "courtSwitched": false,
+          "pendingCourtSwitch": false,
+          "singlesOrderA": [],
+          "singlesOrderB": [],
+          "pendingRotationAlert": null,
+          "playersA": [
+            "Nhật Minh",
+            "Tâm An"
+          ],
+          "playersB": [
+            "Minh Đức",
+            "Vân Khánh"
+          ],
+          "timeoutsLeft": {
+            "A": 2,
+            "B": 2
+          },
+          "status": "ready",
+          "winner": null,
+          "forfeitBy": null,
+          "events": [],
+          "history": [],
+          "startedAt": null,
+          "finishedAt": null
+        },
+        {
+          "stage": "knockout",
+          "mode": "singles_decider",
+          "scoringType": "rally",
+          "targetScore": 21,
+          "switchAtScore": 11,
+          "winByTwo": false,
+          "maxScore": 21,
+          "rotationInterval": 4,
+          "scoreA": 0,
+          "scoreB": 0,
+          "servingTeam": "A",
+          "serverNumber": 1,
+          "activeServerCourt": "right",
+          "evenPlayerIdx": {
+            "A": 0,
+            "B": 0
+          },
+          "leftSideTeam": "A",
+          "courtSwitched": false,
+          "pendingCourtSwitch": false,
+          "singlesOrderA": [
+            {
+              "id": "sl_m1",
+              "name": "Thanh Tùng",
+              "gender": "M"
+            },
+            {
+              "id": "sl_f1",
+              "name": "Lan Phương",
+              "gender": "F"
+            },
+            {
+              "id": "sl_m2",
+              "name": "Hữu Phước",
+              "gender": "M"
+            },
+            {
+              "id": "sl_f2",
+              "name": "Mỹ Linh",
+              "gender": "F"
+            }
+          ],
+          "singlesOrderB": [
+            {
+              "id": "ml_m1",
+              "name": "Bảo Khánh",
+              "gender": "M"
+            },
+            {
+              "id": "ml_f1",
+              "name": "Lan Anh",
+              "gender": "F"
+            },
+            {
+              "id": "ml_m2",
+              "name": "Trọng Nghĩa",
+              "gender": "M"
+            },
+            {
+              "id": "ml_f2",
+              "name": "Hoài Thương",
+              "gender": "F"
+            }
+          ],
+          "pendingRotationAlert": null,
+          "playersA": [
+            "Thanh Tùng"
+          ],
+          "playersB": [
+            "Bảo Khánh"
+          ],
+          "timeoutsLeft": {
+            "A": 2,
+            "B": 2
+          },
+          "status": "ready",
+          "winner": null,
+          "forfeitBy": null,
+          "events": [],
+          "history": [],
+          "startedAt": null,
+          "finishedAt": null
+        }
+      ],
+      "teamForfeitBy": null,
+      "createdAt": "2026-12-02T02:57:53.221Z"
+    },
+    {
+      "id": "tie_cat_team_sa_sf2",
+      "stage": "knockout",
+      "formatType": "TEAM",
+      "categoryId": "cat_team",
+      "bestOf": 4,
+      "series": "A",
+      "bracketKey": "SA_SF2",
+      "roundLabel": "Serie A • Bán kết 2",
+      "group": "SA",
+      "courtName": "Sân 2",
+      "refereeName": "Trọng tài sân",
+      "teamAId": "t_bachho",
+      "teamBId": "t_manhho",
+      "lineupA": [
+        [
+          "bh_f1",
+          "bh_f2"
+        ],
+        [
+          "bh_m1",
+          "bh_m2"
+        ],
+        [
+          "bh_m3",
+          "bh_f3"
+        ],
+        [
+          "bh_m4",
+          "bh_f4"
+        ]
+      ],
+      "lineupB": [
+        [
+          "mh_f1",
+          "mh_f2"
+        ],
+        [
+          "mh_m1",
+          "mh_m2"
+        ],
+        [
+          "mh_m3",
+          "mh_f3"
+        ],
+        [
+          "mh_m4",
+          "mh_f4"
+        ]
+      ],
+      "singlesOrderA": [
+        {
+          "id": "bh_m1",
+          "name": "Quang Vinh",
+          "gender": "M"
+        },
+        {
+          "id": "bh_f1",
+          "name": "Ngọc Bích",
+          "gender": "F"
+        },
+        {
+          "id": "bh_m2",
+          "name": "Đình Trọng",
+          "gender": "M"
+        },
+        {
+          "id": "bh_f2",
+          "name": "Thanh Hằng",
+          "gender": "F"
+        }
+      ],
+      "singlesOrderB": [
+        {
+          "id": "mh_m1",
+          "name": "Tuấn Kiệt",
+          "gender": "M"
+        },
+        {
+          "id": "mh_f1",
+          "name": "Minh Thư",
+          "gender": "F"
+        },
+        {
+          "id": "mh_m2",
+          "name": "Văn Hùng",
+          "gender": "M"
+        },
+        {
+          "id": "mh_f2",
+          "name": "Hải Yến",
+          "gender": "F"
+        }
+      ],
+      "matches": [
+        {
+          "stage": "knockout",
+          "mode": "doubles",
+          "scoringType": "sideout",
+          "targetScore": 15,
+          "switchAtScore": 8,
+          "winByTwo": true,
+          "maxScore": 18,
+          "rotationInterval": 0,
+          "scoreA": 0,
+          "scoreB": 0,
+          "servingTeam": "A",
+          "serverNumber": 2,
+          "activeServerCourt": "right",
+          "evenPlayerIdx": {
+            "A": 0,
+            "B": 0
+          },
+          "leftSideTeam": "A",
+          "courtSwitched": false,
+          "pendingCourtSwitch": false,
+          "singlesOrderA": [],
+          "singlesOrderB": [],
+          "pendingRotationAlert": null,
+          "playersA": [
+            "Ngọc Bích",
+            "Thanh Hằng"
+          ],
+          "playersB": [
+            "Minh Thư",
+            "Hải Yến"
+          ],
+          "timeoutsLeft": {
+            "A": 2,
+            "B": 2
+          },
+          "status": "ready",
+          "winner": null,
+          "forfeitBy": null,
+          "events": [],
+          "history": [],
+          "startedAt": null,
+          "finishedAt": null
+        },
+        {
+          "stage": "knockout",
+          "mode": "doubles",
+          "scoringType": "sideout",
+          "targetScore": 15,
+          "switchAtScore": 8,
+          "winByTwo": true,
+          "maxScore": 18,
+          "rotationInterval": 0,
+          "scoreA": 0,
+          "scoreB": 0,
+          "servingTeam": "A",
+          "serverNumber": 2,
+          "activeServerCourt": "right",
+          "evenPlayerIdx": {
+            "A": 0,
+            "B": 0
+          },
+          "leftSideTeam": "A",
+          "courtSwitched": false,
+          "pendingCourtSwitch": false,
+          "singlesOrderA": [],
+          "singlesOrderB": [],
+          "pendingRotationAlert": null,
+          "playersA": [
+            "Quang Vinh",
+            "Đình Trọng"
+          ],
+          "playersB": [
+            "Tuấn Kiệt",
+            "Văn Hùng"
+          ],
+          "timeoutsLeft": {
+            "A": 2,
+            "B": 2
+          },
+          "status": "ready",
+          "winner": null,
+          "forfeitBy": null,
+          "events": [],
+          "history": [],
+          "startedAt": null,
+          "finishedAt": null
+        },
+        {
+          "stage": "knockout",
+          "mode": "doubles",
+          "scoringType": "sideout",
+          "targetScore": 15,
+          "switchAtScore": 8,
+          "winByTwo": true,
+          "maxScore": 18,
+          "rotationInterval": 0,
+          "scoreA": 0,
+          "scoreB": 0,
+          "servingTeam": "A",
+          "serverNumber": 2,
+          "activeServerCourt": "right",
+          "evenPlayerIdx": {
+            "A": 0,
+            "B": 0
+          },
+          "leftSideTeam": "A",
+          "courtSwitched": false,
+          "pendingCourtSwitch": false,
+          "singlesOrderA": [],
+          "singlesOrderB": [],
+          "pendingRotationAlert": null,
+          "playersA": [
+            "Công Danh",
+            "Diệu Nhi"
+          ],
+          "playersB": [
+            "Gia Huy",
+            "Quỳnh Anh"
+          ],
+          "timeoutsLeft": {
+            "A": 2,
+            "B": 2
+          },
+          "status": "ready",
+          "winner": null,
+          "forfeitBy": null,
+          "events": [],
+          "history": [],
+          "startedAt": null,
+          "finishedAt": null
+        },
+        {
+          "stage": "knockout",
+          "mode": "doubles",
+          "scoringType": "sideout",
+          "targetScore": 15,
+          "switchAtScore": 8,
+          "winByTwo": true,
+          "maxScore": 18,
+          "rotationInterval": 0,
+          "scoreA": 0,
+          "scoreB": 0,
+          "servingTeam": "A",
+          "serverNumber": 2,
+          "activeServerCourt": "right",
+          "evenPlayerIdx": {
+            "A": 0,
+            "B": 0
+          },
+          "leftSideTeam": "A",
+          "courtSwitched": false,
+          "pendingCourtSwitch": false,
+          "singlesOrderA": [],
+          "singlesOrderB": [],
+          "pendingRotationAlert": null,
+          "playersA": [
+            "Thành Đạt",
+            "Kim Ngân"
+          ],
+          "playersB": [
+            "Trung Kiên",
+            "Thùy Dung"
+          ],
+          "timeoutsLeft": {
+            "A": 2,
+            "B": 2
+          },
+          "status": "ready",
+          "winner": null,
+          "forfeitBy": null,
+          "events": [],
+          "history": [],
+          "startedAt": null,
+          "finishedAt": null
+        },
+        {
+          "stage": "knockout",
+          "mode": "singles_decider",
+          "scoringType": "rally",
+          "targetScore": 21,
+          "switchAtScore": 11,
+          "winByTwo": false,
+          "maxScore": 21,
+          "rotationInterval": 4,
+          "scoreA": 0,
+          "scoreB": 0,
+          "servingTeam": "A",
+          "serverNumber": 1,
+          "activeServerCourt": "right",
+          "evenPlayerIdx": {
+            "A": 0,
+            "B": 0
+          },
+          "leftSideTeam": "A",
+          "courtSwitched": false,
+          "pendingCourtSwitch": false,
+          "singlesOrderA": [
+            {
+              "id": "bh_m1",
+              "name": "Quang Vinh",
+              "gender": "M"
+            },
+            {
+              "id": "bh_f1",
+              "name": "Ngọc Bích",
+              "gender": "F"
+            },
+            {
+              "id": "bh_m2",
+              "name": "Đình Trọng",
+              "gender": "M"
+            },
+            {
+              "id": "bh_f2",
+              "name": "Thanh Hằng",
+              "gender": "F"
+            }
+          ],
+          "singlesOrderB": [
+            {
+              "id": "mh_m1",
+              "name": "Tuấn Kiệt",
+              "gender": "M"
+            },
+            {
+              "id": "mh_f1",
+              "name": "Minh Thư",
+              "gender": "F"
+            },
+            {
+              "id": "mh_m2",
+              "name": "Văn Hùng",
+              "gender": "M"
+            },
+            {
+              "id": "mh_f2",
+              "name": "Hải Yến",
+              "gender": "F"
+            }
+          ],
+          "pendingRotationAlert": null,
+          "playersA": [
+            "Quang Vinh"
+          ],
+          "playersB": [
+            "Tuấn Kiệt"
+          ],
+          "timeoutsLeft": {
+            "A": 2,
+            "B": 2
+          },
+          "status": "ready",
+          "winner": null,
+          "forfeitBy": null,
+          "events": [],
+          "history": [],
+          "startedAt": null,
+          "finishedAt": null
+        }
+      ],
+      "teamForfeitBy": null,
+      "createdAt": "2026-12-02T02:57:53.220Z"
+    },
+    {
+      "id": "tie_cat_team_sa_sf1",
+      "stage": "knockout",
+      "formatType": "TEAM",
+      "categoryId": "cat_team",
+      "bestOf": 4,
+      "series": "A",
+      "bracketKey": "SA_SF1",
+      "roundLabel": "Serie A • Bán kết 1",
+      "group": "SA",
+      "courtName": "Sân 1",
+      "refereeName": "Trọng tài sân",
+      "teamAId": "t_hovang",
+      "teamBId": "t_luarung",
+      "lineupA": [
+        [
+          "hv_f1",
+          "hv_f2"
+        ],
+        [
+          "hv_m1",
+          "hv_m2"
+        ],
+        [
+          "hv_m3",
+          "hv_f3"
+        ],
+        [
+          "hv_m4",
+          "hv_f4"
+        ]
+      ],
+      "lineupB": [
+        [
+          "lr_f1",
+          "lr_f2"
+        ],
+        [
+          "lr_m1",
+          "lr_m2"
+        ],
+        [
+          "lr_m3",
+          "lr_f3"
+        ],
+        [
+          "lr_m4",
+          "lr_f4"
+        ]
+      ],
+      "singlesOrderA": [
+        {
+          "id": "hv_m1",
+          "name": "Minh Quân",
+          "gender": "M"
+        },
+        {
+          "id": "hv_f1",
+          "name": "Thu Hà",
+          "gender": "F"
+        },
+        {
+          "id": "hv_m2",
+          "name": "Đức Anh",
+          "gender": "M"
+        },
+        {
+          "id": "hv_f2",
+          "name": "Ngọc Lan",
+          "gender": "F"
+        }
+      ],
+      "singlesOrderB": [
+        {
+          "id": "lr_m1",
+          "name": "Hải Đăng",
+          "gender": "M"
+        },
+        {
+          "id": "lr_f1",
+          "name": "Hồng Nhung",
+          "gender": "F"
+        },
+        {
+          "id": "lr_m2",
+          "name": "Xuân Trường",
+          "gender": "M"
+        },
+        {
+          "id": "lr_f2",
+          "name": "Mai Anh",
+          "gender": "F"
+        }
+      ],
+      "matches": [
+        {
+          "stage": "knockout",
+          "mode": "doubles",
+          "scoringType": "sideout",
+          "targetScore": 15,
+          "switchAtScore": 8,
+          "winByTwo": true,
+          "maxScore": 18,
+          "rotationInterval": 0,
+          "scoreA": 0,
+          "scoreB": 0,
+          "servingTeam": "A",
+          "serverNumber": 2,
+          "activeServerCourt": "right",
+          "evenPlayerIdx": {
+            "A": 0,
+            "B": 0
+          },
+          "leftSideTeam": "A",
+          "courtSwitched": false,
+          "pendingCourtSwitch": false,
+          "singlesOrderA": [],
+          "singlesOrderB": [],
+          "pendingRotationAlert": null,
+          "playersA": [
+            "Thu Hà",
+            "Ngọc Lan"
+          ],
+          "playersB": [
+            "Hồng Nhung",
+            "Mai Anh"
+          ],
+          "timeoutsLeft": {
+            "A": 2,
+            "B": 2
+          },
+          "status": "ready",
+          "winner": null,
+          "forfeitBy": null,
+          "events": [],
+          "history": [],
+          "startedAt": null,
+          "finishedAt": null
+        },
+        {
+          "stage": "knockout",
+          "mode": "doubles",
+          "scoringType": "sideout",
+          "targetScore": 15,
+          "switchAtScore": 8,
+          "winByTwo": true,
+          "maxScore": 18,
+          "rotationInterval": 0,
+          "scoreA": 0,
+          "scoreB": 0,
+          "servingTeam": "A",
+          "serverNumber": 2,
+          "activeServerCourt": "right",
+          "evenPlayerIdx": {
+            "A": 0,
+            "B": 0
+          },
+          "leftSideTeam": "A",
+          "courtSwitched": false,
+          "pendingCourtSwitch": false,
+          "singlesOrderA": [],
+          "singlesOrderB": [],
+          "pendingRotationAlert": null,
+          "playersA": [
+            "Minh Quân",
+            "Đức Anh"
+          ],
+          "playersB": [
+            "Hải Đăng",
+            "Xuân Trường"
+          ],
+          "timeoutsLeft": {
+            "A": 2,
+            "B": 2
+          },
+          "status": "ready",
+          "winner": null,
+          "forfeitBy": null,
+          "events": [],
+          "history": [],
+          "startedAt": null,
+          "finishedAt": null
+        },
+        {
+          "stage": "knockout",
+          "mode": "doubles",
+          "scoringType": "sideout",
+          "targetScore": 15,
+          "switchAtScore": 8,
+          "winByTwo": true,
+          "maxScore": 18,
+          "rotationInterval": 0,
+          "scoreA": 0,
+          "scoreB": 0,
+          "servingTeam": "A",
+          "serverNumber": 2,
+          "activeServerCourt": "right",
+          "evenPlayerIdx": {
+            "A": 0,
+            "B": 0
+          },
+          "leftSideTeam": "A",
+          "courtSwitched": false,
+          "pendingCourtSwitch": false,
+          "singlesOrderA": [],
+          "singlesOrderB": [],
+          "pendingRotationAlert": null,
+          "playersA": [
+            "Hoàng Nam",
+            "Khánh Linh"
+          ],
+          "playersB": [
+            "Hoài Bảo",
+            "Ánh Tuyết"
+          ],
+          "timeoutsLeft": {
+            "A": 2,
+            "B": 2
+          },
+          "status": "ready",
+          "winner": null,
+          "forfeitBy": null,
+          "events": [],
+          "history": [],
+          "startedAt": null,
+          "finishedAt": null
+        },
+        {
+          "stage": "knockout",
+          "mode": "doubles",
+          "scoringType": "sideout",
+          "targetScore": 15,
+          "switchAtScore": 8,
+          "winByTwo": true,
+          "maxScore": 18,
+          "rotationInterval": 0,
+          "scoreA": 0,
+          "scoreB": 0,
+          "servingTeam": "A",
+          "serverNumber": 2,
+          "activeServerCourt": "right",
+          "evenPlayerIdx": {
+            "A": 0,
+            "B": 0
+          },
+          "leftSideTeam": "A",
+          "courtSwitched": false,
+          "pendingCourtSwitch": false,
+          "singlesOrderA": [],
+          "singlesOrderB": [],
+          "pendingRotationAlert": null,
+          "playersA": [
+            "Quốc Bảo",
+            "Phương Thảo"
+          ],
+          "playersB": [
+            "Tiến Đạt",
+            "Nhã Phương"
+          ],
+          "timeoutsLeft": {
+            "A": 2,
+            "B": 2
+          },
+          "status": "ready",
+          "winner": null,
+          "forfeitBy": null,
+          "events": [],
+          "history": [],
+          "startedAt": null,
+          "finishedAt": null
+        },
+        {
+          "stage": "knockout",
+          "mode": "singles_decider",
+          "scoringType": "rally",
+          "targetScore": 21,
+          "switchAtScore": 11,
+          "winByTwo": false,
+          "maxScore": 21,
+          "rotationInterval": 4,
+          "scoreA": 0,
+          "scoreB": 0,
+          "servingTeam": "A",
+          "serverNumber": 1,
+          "activeServerCourt": "right",
+          "evenPlayerIdx": {
+            "A": 0,
+            "B": 0
+          },
+          "leftSideTeam": "A",
+          "courtSwitched": false,
+          "pendingCourtSwitch": false,
+          "singlesOrderA": [
+            {
+              "id": "hv_m1",
+              "name": "Minh Quân",
+              "gender": "M"
+            },
+            {
+              "id": "hv_f1",
+              "name": "Thu Hà",
+              "gender": "F"
+            },
+            {
+              "id": "hv_m2",
+              "name": "Đức Anh",
+              "gender": "M"
+            },
+            {
+              "id": "hv_f2",
+              "name": "Ngọc Lan",
+              "gender": "F"
+            }
+          ],
+          "singlesOrderB": [
+            {
+              "id": "lr_m1",
+              "name": "Hải Đăng",
+              "gender": "M"
+            },
+            {
+              "id": "lr_f1",
+              "name": "Hồng Nhung",
+              "gender": "F"
+            },
+            {
+              "id": "lr_m2",
+              "name": "Xuân Trường",
+              "gender": "M"
+            },
+            {
+              "id": "lr_f2",
+              "name": "Mai Anh",
+              "gender": "F"
+            }
+          ],
+          "pendingRotationAlert": null,
+          "playersA": [
+            "Minh Quân"
+          ],
+          "playersB": [
+            "Hải Đăng"
+          ],
+          "timeoutsLeft": {
+            "A": 2,
+            "B": 2
+          },
+          "status": "ready",
+          "winner": null,
+          "forfeitBy": null,
+          "events": [],
+          "history": [],
+          "startedAt": null,
+          "finishedAt": null
+        }
+      ],
+      "teamForfeitBy": null,
+      "createdAt": "2026-12-02T02:57:53.220Z"
+    },
+    {
       "id": "tie_a1",
       "stage": "group",
       "formatType": "TEAM",
@@ -697,13 +2308,13 @@
           "winByTwo": false,
           "maxScore": 15,
           "rotationInterval": 0,
-          "scoreA": 14,
+          "scoreA": 15,
           "scoreB": 12,
           "servingTeam": "A",
           "serverNumber": 1,
-          "activeServerCourt": "right",
+          "activeServerCourt": "left",
           "evenPlayerIdx": {
-            "A": 0,
+            "A": 1,
             "B": 0
           },
           "leftSideTeam": "A",
@@ -724,10 +2335,24 @@
             "A": 2,
             "B": 2
           },
-          "status": "live",
-          "winner": null,
+          "status": "finished",
+          "winner": "A",
           "forfeitBy": null,
           "events": [
+            {
+              "time": "09:57:53",
+              "type": "finish",
+              "team": "A",
+              "callout": "15 - 12",
+              "text": "Kết thúc trận! Bên A thắng 15-12"
+            },
+            {
+              "time": "09:57:53",
+              "type": "point",
+              "team": "A",
+              "callout": "15 - 12 - 1",
+              "text": "Bên A ghi điểm — Tỷ số gọi: 15 - 12 - 1"
+            },
             {
               "time": "16:25",
               "type": "point",
@@ -736,9 +2361,61 @@
               "text": "MATCH POINT! Hổ Vàng dẫn 14-12-1 (còn 1 điểm kết thúc Bảng A!)"
             }
           ],
-          "history": [],
           "startedAt": null,
-          "finishedAt": null
+          "finishedAt": "2026-12-02T02:57:53.205Z",
+          "history": [
+            {
+              "stage": "group",
+              "mode": "doubles",
+              "scoringType": "sideout",
+              "targetScore": 15,
+              "switchAtScore": 8,
+              "winByTwo": false,
+              "maxScore": 15,
+              "rotationInterval": 0,
+              "scoreA": 14,
+              "scoreB": 12,
+              "servingTeam": "A",
+              "serverNumber": 1,
+              "activeServerCourt": "right",
+              "evenPlayerIdx": {
+                "A": 0,
+                "B": 0
+              },
+              "leftSideTeam": "A",
+              "courtSwitched": true,
+              "pendingCourtSwitch": false,
+              "singlesOrderA": [],
+              "singlesOrderB": [],
+              "pendingRotationAlert": null,
+              "playersA": [
+                "Quốc Bảo",
+                "Phương Thảo"
+              ],
+              "playersB": [
+                "Trung Kiên",
+                "Thùy Dung"
+              ],
+              "timeoutsLeft": {
+                "A": 2,
+                "B": 2
+              },
+              "status": "live",
+              "winner": null,
+              "forfeitBy": null,
+              "events": [
+                {
+                  "time": "16:25",
+                  "type": "point",
+                  "team": "A",
+                  "callout": "14 - 12 - 1",
+                  "text": "MATCH POINT! Hổ Vàng dẫn 14-12-1 (còn 1 điểm kết thúc Bảng A!)"
+                }
+              ],
+              "startedAt": null,
+              "finishedAt": null
+            }
+          ]
         },
         {
           "stage": "group",
@@ -5087,8 +6764,8 @@
     }
   ],
   "drawOrder": {},
-  "_version": 2,
-  "_updatedAt": "2026-12-02T09:32:51",
+  "_version": 7,
+  "_updatedAt": "2026-12-02T09:58:31",
   "categories": [
     {
       "id": "cat_team",

@@ -88,7 +88,7 @@ const ROLE_TABS = {
   viewer: [
     { id: 'live', icon: () => Icons.liveCourt(21), label: 'Trực tiếp' },
     { id: 'schedule', icon: () => Icons.paddle(21), label: 'Lịch đấu' },
-    { id: 'standings', icon: () => Icons.bracket(20), label: 'BXH & Cây' },
+    { id: 'standings', icon: () => Icons.bracket(20), label: 'BXH & Sơ đồ' },
     { id: 'rules', icon: () => Icons.rules(20), label: 'Điều lệ' },
   ],
   referee: [
@@ -752,7 +752,7 @@ function renderHeader() {
     btnSound.classList.remove('hidden');
   } else {
     const subInfo = store.branding?.tagline || getTournamentInfo().subtitle;
-    headerSubEl.textContent = subInfo || 'Khán giả • Trực tiếp, Lịch & Sơ đồ cây';
+    headerSubEl.textContent = subInfo || 'Khán giả • Trực tiếp đa sân, Lịch & Sơ đồ';
     btnRoleAuth.innerHTML = `${Icons.key(15)}<span class="lbl">Đăng nhập</span>`;
     btnSound.classList.add('hidden');
   }
@@ -1174,12 +1174,15 @@ function renderScoreboardSection(tie, mIdx, readOnly = false) {
   `;
 }
 
-// ==================== VIEW: SPECTATOR LIVE CENTER (READ-ONLY) ====================
+// ==================== VIEW: SPECTATOR MULTI-MATCH LIVE BOARD (READ-ONLY) ====================
 function renderSpectatorLiveView() {
-  const liveList = getLiveMatchesList();
-  const tie = getActiveTie();
+  const activeCat = getActiveCategory();
+  const multiCat = getCategoriesList().length > 1;
+  const scopedTies = multiCat
+    ? store.ties.filter((t) => !t.categoryId || t.categoryId === activeCat.id)
+    : store.ties;
 
-  if (!tie) {
+  if (!store.ties.length) {
     mainEl.innerHTML = `
       <div class="card" style="text-align:center; padding:32px 16px;">
         <div style="font-size:40px;">🎾</div>
@@ -1188,178 +1191,290 @@ function renderSpectatorLiveView() {
           BTC đang cập nhật lịch thi đấu. Khán giả vui lòng quay lại sau ít phút!
         </p>
       </div>
+      ${renderTournamentShowcaseHtml(true)}
     `;
+    bindLightboxTriggers(mainEl);
     return;
   }
 
-  const teamA = getTeam(tie.teamAId);
-  const teamB = getTeam(tie.teamBId);
-  const tieSum = summarizeTie(tie);
-  const isTeamTie = !tie.formatType || tie.formatType === 'TEAM';
-  const maxSlots = isTeamTie ? (tieSum.needsDecider ? 5 : 4) : (tie.matches?.length || 1);
-  if (prefs.activeMatchIdx >= maxSlots) prefs.activeMatchIdx = 0;
-  const mIdx = prefs.activeMatchIdx;
-  const match = tie.matches[mIdx] || tie.matches[0];
-  const pos = getCourtPositions(match);
+  // Collect ALL currently live matches across all courts (filtered by category if multi-cat)
+  const liveItems = getLiveMatchesList().filter(
+    (item) => !multiCat || !item.tie.categoryId || item.tie.categoryId === activeCat.id
+  );
+  const upcomingTies = scopedTies
+    .filter((t) => !summarizeTie(t).completed && !t.matches.some((m) => m.status === 'live'))
+    .slice(0, 6);
+  const finishedTies = scopedTies
+    .filter((t) => summarizeTie(t).completed)
+    .slice(0, 6);
 
-  // Live courts horizontal strip
-  const liveStripHtml = liveList.length ? `
-    <div>
-      <div class="section-header" style="margin-bottom:5px;">
-        <span style="font-size:12.5px; font-weight:900;"><i class="live-dot"></i>ĐANG THI ĐẤU TRỰC TIẾP (${liveList.length} sân)</span>
-      </div>
-      <div class="live-courts-strip">
-        ${liveList.map((item) => {
-          const tA = getTeam(item.tie.teamAId);
-          const tB = getTeam(item.tie.teamBId);
-          const sl = MATCH_SLOTS[item.matchIdx];
-          const isSel = item.tie.id === tie.id && item.matchIdx === mIdx;
-          return `
-            <button class="live-court-chip ${isSel ? 'selected' : ''}" data-watch-tie="${item.tie.id}" data-watch-idx="${item.matchIdx}">
-              <div style="display:flex; justify-content:space-between; align-items:center; font-size:10.5px; font-weight:800; color:var(--text-secondary);">
-                <span><i class="live-dot"></i>${esc(item.tie.courtName)}</span>
-                <span style="color:var(--accent-gold);">${esc(sl.shortLabel)}</span>
-              </div>
-              <div style="display:flex; justify-content:space-between; align-items:center; font-size:12.5px; font-weight:900;">
-                <span style="color:${tA.color}">${esc(tA.shortName)}</span>
-                <span style="font-variant-numeric:tabular-nums;">${item.match.scoreA} - ${item.match.scoreB}</span>
-                <span style="color:${tB.color}">${esc(tB.shortName)}</span>
-              </div>
-            </button>
-          `;
-        }).join('')}
-      </div>
-    </div>
-  ` : '';
+  const renderSpecLiveCard = (item) => {
+    const { tie, matchIdx, match, tieSum } = item;
+    const teamA = getTeam(tie.teamAId);
+    const teamB = getTeam(tie.teamBId);
+    const isTeamTie = !tie.formatType || tie.formatType === 'TEAM';
+    const cat = getCategoryOfTie(tie);
+    const slotLabel = isTeamTie
+      ? (MATCH_SLOTS[matchIdx]?.shortLabel || `Trận ${matchIdx + 1}`)
+      : (tie.bestOf === 3 ? `Ván ${matchIdx + 1}` : cat.shortLabel);
+    const callout = getScoreCallout(match);
+    const mpTeam = getMatchPointTeam(match);
+    const isServeA = match.servingTeam === 'A';
+    const isServeB = match.servingTeam === 'B';
+    const serveTag = match.mode === 'doubles' && match.scoringType === 'sideout'
+      ? `GIAO #${match.serverNumber}`
+      : 'GIAO BÓNG';
 
-  // Match selector pills inside this Tie
-  let slotPillsHtml = '';
-  let slotStripClass = 'match-slots-strip';
-  if (isTeamTie) {
-    const visibleSlots = tieSum.needsDecider ? MATCH_SLOTS : MATCH_SLOTS.slice(0, 4);
-    if (tieSum.needsDecider) slotStripClass += ' has-decider';
-    slotPillsHtml = visibleSlots.map((sl, idx) => {
-      const m = tie.matches[idx];
-      const isAct = idx === mIdx;
-      const isFin = m.status === 'finished';
-      const isLive = m.status === 'live';
-      const isDec = idx === 4;
-      const scoreStr = isFin || isLive ? `${m.scoreA}-${m.scoreB}` : '—';
-      return `
-        <button class="slot-pill ${isAct ? 'active' : ''} ${isFin ? 'finished' : ''} ${isDec ? 'decider-pill' : ''}" data-slot-idx="${idx}">
-          <span>${isLive ? '🔴 ' : ''}${isDec ? 'Đơn QĐ' : esc(sl.shortLabel)}</span>
-          <span class="slot-score">${scoreStr}</span>
-        </button>
+    let subStripHtml = '';
+    if (isTeamTie) {
+      const visible = tieSum.needsDecider ? MATCH_SLOTS : MATCH_SLOTS.slice(0, 4);
+      subStripHtml = `
+        <div class="spec-sub-strip">
+          ${visible.map((sl, i) => {
+            const mm = tie.matches[i];
+            const isCur = i === matchIdx;
+            const sc = mm.status === 'live' || mm.status === 'finished' ? `${mm.scoreA}-${mm.scoreB}` : '—';
+            return `<span class="spec-sub-pill ${isCur ? 'is-live' : ''} ${mm.status === 'finished' ? 'is-done' : ''}">${esc(i === 4 ? 'Đơn QĐ' : sl.shortLabel)}: <b>${sc}</b></span>`;
+          }).join('')}
+        </div>
       `;
-    }).join('');
-  } else if (tie.bestOf === 3) {
-    slotStripClass = 'match-slots-strip cols-3';
-    slotPillsHtml = [0, 1, 2].map((idx) => {
-      const m = tie.matches[idx];
-      if (!m) return '';
-      const isAct = idx === mIdx;
-      const isFin = m.status === 'finished';
-      const isLive = m.status === 'live';
-      const scoreStr = isFin || isLive ? `${m.scoreA}-${m.scoreB}` : '—';
-      return `
-        <button class="slot-pill ${isAct ? 'active' : ''} ${isFin ? 'finished' : ''}" data-slot-idx="${idx}">
-          <span>${isLive ? '🔴 ' : ''}Ván ${idx + 1}</span>
-          <span class="slot-score">${scoreStr}</span>
-        </button>
+    } else if (tie.bestOf === 3) {
+      subStripHtml = `
+        <div class="spec-sub-strip">
+          ${[0, 1, 2].map((i) => {
+            const mm = tie.matches[i];
+            if (!mm) return '';
+            const sc = mm.status === 'live' || mm.status === 'finished' ? `${mm.scoreA}-${mm.scoreB}` : '—';
+            return `<span class="spec-sub-pill ${i === matchIdx ? 'is-live' : ''} ${mm.status === 'finished' ? 'is-done' : ''}">Ván ${i + 1}: <b>${sc}</b></span>`;
+          }).join('')}
+        </div>
       `;
-    }).join('');
-  }
+    }
 
-  // Tie dropdown for spectator to browse any tie cleanly
-  const tieOptions = store.ties.map((t) => {
-    const tA = getTeam(t.teamAId);
-    const tB = getTeam(t.teamBId);
-    const s = summarizeTie(t);
-    const hasLive = t.matches.some((m) => m.status === 'live');
-    return `<option value="${t.id}" ${t.id === tie.id ? 'selected' : ''}>${hasLive ? '🔴 ' : ''}${esc(t.roundLabel)}: ${esc(tA.shortName)} ${s.winsA}-${s.winsB} ${esc(tB.shortName)}</option>`;
-  }).join('');
+    return `
+      <article class="spec-live-card">
+        <div class="slc-head">
+          <div class="slc-head-left">
+            <span class="badge badge-danger"><i class="live-dot"></i>LIVE • ${esc(tie.courtName)}</span>
+            <span class="slc-round">${esc(tie.roundLabel)}</span>
+          </div>
+          <span class="badge badge-amber">${esc(slotLabel)}</span>
+        </div>
 
-  const courtSvg = renderCourt25D({
-    matchState: match,
-    teamA,
-    teamB,
-    outdoorMode: Boolean(prefs.outdoorMode),
-    branding: store.branding,
-    tournamentName: store.tournamentName,
-  });
+        <div class="slc-board">
+          <div class="slc-side ${isServeA ? 'is-serving' : ''}">
+            <div class="slc-team-name" style="color:${teamA.color}">
+              <span class="team-dot" style="background:${teamA.color}"></span>
+              <span>${esc(teamA.shortName)}</span>
+            </div>
+            <div class="slc-score">${match.scoreA}</div>
+            <div class="slc-players">${esc((match.playersA || []).join(' / '))}</div>
+            <div class="slc-serve-slot">
+              ${isServeA ? `<span class="slc-serve-pill">${Icons.pickleball(11)} ${serveTag}</span>` : `<span class="slc-recv-pill">Đỡ bóng</span>`}
+            </div>
+          </div>
+
+          <div class="slc-center">
+            <div class="slc-callout-lbl">TỶ SỐ</div>
+            <div class="slc-callout">${esc(callout)}</div>
+            ${isTeamTie || tie.bestOf === 3 ? `<div class="slc-tie-score">${isTeamTie ? 'Đội' : 'Ván'}: <b>${tieSum.winsA} - ${tieSum.winsB}</b></div>` : ''}
+            ${mpTeam ? `<span class="badge badge-amber" style="font-size:9px; padding:2px 6px;">⚡ MATCH POINT</span>` : ''}
+          </div>
+
+          <div class="slc-side ${isServeB ? 'is-serving' : ''}">
+            <div class="slc-team-name" style="color:${teamB.color}">
+              <span class="team-dot" style="background:${teamB.color}"></span>
+              <span>${esc(teamB.shortName)}</span>
+            </div>
+            <div class="slc-score">${match.scoreB}</div>
+            <div class="slc-players">${esc((match.playersB || []).join(' / '))}</div>
+            <div class="slc-serve-slot">
+              ${isServeB ? `<span class="slc-serve-pill">${Icons.pickleball(11)} ${serveTag}</span>` : `<span class="slc-recv-pill">Đỡ bóng</span>`}
+            </div>
+          </div>
+        </div>
+
+        ${subStripHtml}
+
+        <div class="slc-foot">
+          <span class="slc-last-event">${match.events?.[0] ? esc(match.events[0].text) : 'Đang thi đấu trực tiếp'}</span>
+          <button class="btn btn-secondary btn-sm slc-log-btn" data-spec-log-tie="${tie.id}" data-spec-log-idx="${matchIdx}">
+            ${Icons.log(13)} Diễn biến (${match.events?.length || 0})
+          </button>
+        </div>
+      </article>
+    `;
+  };
+
+  const renderCompactTieMini = (tie, isFinished = false) => {
+    const tA = getTeam(tie.teamAId);
+    const tB = getTeam(tie.teamBId);
+    const sum = summarizeTie(tie);
+    const isTeamTie = !tie.formatType || tie.formatType === 'TEAM';
+    const scoreStr = isTeamTie || tie.bestOf === 3
+      ? `${sum.winsA} - ${sum.winsB}`
+      : `${tie.matches?.[0]?.scoreA || 0} - ${tie.matches?.[0]?.scoreB || 0}`;
+    return `
+      <div class="spec-mini-tie" data-spec-open-tie="${tie.id}">
+        <div class="smt-meta">
+          <span>${esc(tie.roundLabel)} • <b>${esc(tie.courtName)}</b></span>
+          <span class="badge ${isFinished ? 'badge-emerald' : 'badge-muted'}" style="font-size:9.5px;">${isFinished ? 'Hoàn tất' : 'Chờ đấu'}</span>
+        </div>
+        <div class="smt-row">
+          <div class="smt-team">
+            <span class="team-dot" style="background:${tA.color}"></span>
+            <span>${esc(tA.shortName)}</span>
+          </div>
+          <div class="smt-score">${isFinished ? scoreStr : 'VS'}</div>
+          <div class="smt-team right">
+            <span>${esc(tB.shortName)}</span>
+            <span class="team-dot" style="background:${tB.color}"></span>
+          </div>
+        </div>
+      </div>
+    `;
+  };
 
   mainEl.innerHTML = `
-    <div class="play-grid-shell spec-grid-shell">
-      <div class="play-area-top">
-        ${liveStripHtml}
+    <div class="spec-quick-bar">
+      <button class="btn btn-secondary btn-sm" id="btnSpecGoSchedule">${Icons.paddle(15)} Lịch thi đấu (${scopedTies.length})</button>
+      <button class="btn btn-secondary btn-sm" id="btnSpecGoTable">${Icons.trophy(15)} Bảng xếp hạng</button>
+      <button class="btn btn-primary btn-sm" id="btnSpecGoBracket">${Icons.bracket(15)} Sơ đồ cây</button>
+    </div>
 
-        <div class="tie-selector-bar">
-          <select id="selectSpectatorTie" class="tie-select" aria-label="Chọn cặp đấu để xem">
-            ${tieOptions}
-          </select>
-          <span class="badge badge-muted">${esc(tie.courtName)}</span>
-        </div>
+    ${renderCategorySwitcherHtml()}
 
-        ${slotPillsHtml ? `<div class="${slotStripClass}">${slotPillsHtml}</div>` : ''}
+    <div class="section-header" style="margin-top:2px;">
+      <h2 class="section-title"><i class="live-dot"></i>Đang Thi Đấu Trực Tiếp (${liveItems.length} sân)</h2>
+      ${sync.liveConnected ? `<span class="badge badge-emerald">Tự cập nhật Live</span>` : ''}
+    </div>
 
-        ${renderScoreboardSection(tie, mIdx, true)}
+    ${liveItems.length ? `
+      <div class="spec-live-grid">
+        ${liveItems.map(renderSpecLiveCard).join('')}
       </div>
+    ` : `
+      <div class="card" style="text-align:center; padding:22px 14px;">
+        <div style="font-size:28px;">🏟️</div>
+        <div style="font-weight:900; font-size:14.5px; margin-top:4px;">Hiện chưa có trận nào đang đánh trực tiếp</div>
+        <div style="font-size:12px; color:var(--text-secondary); margin-top:3px;">
+          Khi trọng tài bắt đầu bấm điểm trên bất kỳ sân nào, tỷ số trực tiếp sẽ tự động hiện lên tại đây!
+        </div>
+      </div>
+    `}
 
-      <!-- Read-Only Live 2.5D Court (Auto-fits remaining portrait height & fills left column in landscape!) -->
-      <section class="court-stage-card play-area-court">
-        <div class="court-svg-wrap">${courtSvg}</div>
-        <div class="court-legend-bar">
-          <span><i class="legend-dot server"></i>Giao: <b>${esc(pos.server.name)}</b> (${pos.serveBox === 'right' ? 'Chẵn' : 'Lẻ'})</span>
-          <span><i class="legend-dot receiver"></i>Đỡ: <b>${esc(pos.receiver.name)}</b></span>
+    ${upcomingTies.length ? `
+      <section class="card">
+        <div class="section-header" style="margin-bottom:8px;">
+          <h3 class="section-title" style="font-size:14px;">⏳ Sắp Thi Đấu (${upcomingTies.length})</h3>
+          <button class="btn btn-secondary btn-sm" id="btnSpecMoreUpcoming">Xem tất cả →</button>
+        </div>
+        <div class="spec-mini-grid">
+          ${upcomingTies.map((t) => renderCompactTieMini(t, false)).join('')}
         </div>
       </section>
+    ` : ''}
 
-      <!-- Compact Players & Latest Event Bar -->
-      <div class="play-area-actions spec-bottom-bar">
-        <div class="spectator-player-row">
-          <div class="spectator-player-names" style="color:${teamA.color}">${esc(match.playersA.join(' / '))}</div>
-          <span style="font-size:10px; font-weight:900; color:var(--text-muted);">VS</span>
-          <div class="spectator-player-names" style="text-align:right; color:${teamB.color}">${esc(match.playersB.join(' / '))}</div>
+    ${finishedTies.length ? `
+      <section class="card">
+        <div class="section-header" style="margin-bottom:8px;">
+          <h3 class="section-title" style="font-size:14px;">✅ Kết Quả Gần Nhất (${finishedTies.length})</h3>
+          <button class="btn btn-secondary btn-sm" id="btnSpecMoreResults">Xem Sơ đồ & BXH →</button>
         </div>
-        <button class="btn btn-secondary btn-sm" id="btnSpecEventLog" style="width:100%; justify-content:space-between;">
-          <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:700; font-size:11.5px;">
-            ${match.events[0] ? esc(match.events[0].text) : 'Trận đấu sẵn sàng ở tỷ số 0 - 0 - 2'}
-          </span>
-          <span class="badge badge-amber" style="flex-shrink:0;">${Icons.log(12)} ${match.events.length}</span>
-        </button>
-      </div>
-    </div>
+        <div class="spec-mini-grid">
+          ${finishedTies.map((t) => renderCompactTieMini(t, true)).join('')}
+        </div>
+      </section>
+    ` : ''}
+
     ${renderTournamentShowcaseHtml(true)}
   `;
 
+  bindCategorySwitcher(mainEl);
   bindLightboxTriggers(mainEl);
-  document.getElementById('btnSpecEventLog')?.addEventListener('click', () => openEventLogModal(tie, mIdx, true));
 
-  mainEl.querySelectorAll('[data-watch-tie]').forEach((btn) => {
+  document.getElementById('btnSpecGoSchedule')?.addEventListener('click', () => switchTab('schedule'));
+  document.getElementById('btnSpecMoreUpcoming')?.addEventListener('click', () => switchTab('schedule'));
+  document.getElementById('btnSpecGoTable')?.addEventListener('click', () => {
+    standingsSubTab = 'table';
+    switchTab('standings');
+  });
+  document.getElementById('btnSpecGoBracket')?.addEventListener('click', () => {
+    standingsSubTab = 'bracket';
+    switchTab('standings');
+  });
+  document.getElementById('btnSpecMoreResults')?.addEventListener('click', () => {
+    standingsSubTab = 'bracket';
+    switchTab('standings');
+  });
+
+  mainEl.querySelectorAll('[data-spec-log-tie]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      prefs.activeTieId = btn.dataset.watchTie;
-      prefs.activeMatchIdx = Number(btn.dataset.watchIdx);
-      saveLocalPrefs(prefs);
-      render();
+      const t = store.ties.find((x) => x.id === btn.dataset.specLogTie);
+      if (t) openEventLogModal(t, Number(btn.dataset.specLogIdx || 0), true);
     });
   });
 
-  document.getElementById('selectSpectatorTie')?.addEventListener('change', (e) => {
-    prefs.activeTieId = e.target.value;
-    const t = getActiveTie();
-    const liveIdx = t?.matches.findIndex((m) => m.status === 'live') ?? -1;
-    prefs.activeMatchIdx = liveIdx !== -1 ? liveIdx : 0;
-    saveLocalPrefs(prefs);
-    render();
-  });
-
-  mainEl.querySelectorAll('[data-slot-idx]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      prefs.activeMatchIdx = Number(btn.dataset.slotIdx);
-      saveLocalPrefs(prefs);
-      render();
+  mainEl.querySelectorAll('[data-spec-open-tie]').forEach((card) => {
+    card.addEventListener('click', () => {
+      const t = store.ties.find((x) => x.id === card.dataset.specOpenTie);
+      if (t) openSpectatorTieDetailModal(t);
     });
   });
+}
+
+/**
+ * Clean Read-Only Scoreboard Summary Popup for Spectators (scores + players + sub-matches, no 2.5D clutter)
+ */
+function openSpectatorTieDetailModal(tie) {
+  const teamA = getTeam(tie.teamAId);
+  const teamB = getTeam(tie.teamBId);
+  const sum = summarizeTie(tie);
+  const isTeam = !tie.formatType || tie.formatType === 'TEAM';
+  const slotsCount = isTeam ? (sum.needsDecider ? 5 : 4) : (tie.matches?.length || 1);
+
+  const rowsHtml = Array.from({ length: slotsCount }).map((_, idx) => {
+    const m = tie.matches[idx];
+    if (!m) return '';
+    const lbl = isTeam ? (MATCH_SLOTS[idx]?.label || `Trận ${idx + 1}`) : `Ván ${idx + 1}`;
+    const isLive = m.status === 'live';
+    const isFin = m.status === 'finished';
+    return `
+      <div class="card" style="padding:9px 10px; ${isLive ? 'border-color:rgba(239,68,68,0.6);' : ''}">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
+          <span style="font-size:11.5px; font-weight:900; color:${isLive ? '#f87171' : 'var(--accent-gold)'};">${isLive ? '🔴 ' : ''}${esc(lbl)}</span>
+          <span style="font-size:15px; font-weight:950; font-variant-numeric:tabular-nums;">${isLive || isFin ? `${m.scoreA} - ${m.scoreB}` : 'Chưa đấu'}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; gap:8px; font-size:11.5px; color:var(--text-secondary);">
+          <span style="color:${teamA.color}; font-weight:700;">${esc((m.playersA || []).join(' / '))}</span>
+          <span style="color:${teamB.color}; font-weight:700; text-align:right;">${esc((m.playersB || []).join(' / '))}</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  openModal(`
+    <div class="modal-header">
+      <h3>${Icons.trophy(18)} ${esc(tie.roundLabel)} • ${esc(tie.courtName)}</h3>
+      <button class="close-modal-btn" data-close-modal>✕</button>
+    </div>
+    <div class="card" style="text-align:center; padding:10px;">
+      <div style="display:flex; align-items:center; justify-content:center; gap:10px; font-size:16px; font-weight:950;">
+        <span style="color:${teamA.color}">${esc(teamA.shortName)}</span>
+        <span style="color:var(--accent-gold); font-size:20px;">${isTeam || tie.bestOf === 3 ? `${sum.winsA} - ${sum.winsB}` : `${tie.matches?.[0]?.scoreA || 0} - ${tie.matches?.[0]?.scoreB || 0}`}</span>
+        <span style="color:${teamB.color}">${esc(teamB.shortName)}</span>
+      </div>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:7px; max-height:48dvh; overflow-y:auto;">
+      ${rowsHtml}
+    </div>
+    <div class="form-row">
+      <button class="btn btn-secondary btn-sm" id="btnSpecDetailCopy">📋 Copy tỷ số</button>
+      <button class="btn btn-primary btn-sm" data-close-modal>Đóng</button>
+    </div>
+  `);
+
+  document.getElementById('btnSpecDetailCopy')?.addEventListener('click', () => copyText(buildTieReportText(tie), 'Đã sao chép kết quả!'));
 }
 
 // ==================== VIEW: MOBILE REFEREE CONSOLE (REFEREE & ADMIN) ====================
@@ -2931,7 +3046,7 @@ function renderScheduleView() {
     let actionsHtml = '';
     if (auth.role === 'viewer') {
       actionsHtml = `
-        <button class="btn btn-primary btn-sm" data-watch-tie="${tie.id}" style="flex:1;">👁️ Xem trực tiếp sân 2.5D</button>
+        <button class="btn btn-primary btn-sm" data-watch-tie="${tie.id}" style="flex:1;">📋 Xem chi tiết tỷ số</button>
       `;
     } else if (auth.role === 'referee') {
       const canOfficiate = isTieAllowedForCurrentReferee(tie);
@@ -2985,7 +3100,7 @@ function renderScheduleView() {
     <div class="section-header">
       <h2 class="section-title">${Icons.paddle(19)} ${isAdmin() ? 'Quản Lý Lịch & Sân' : 'Lịch Thi Đấu & Kết Quả'} (${filtered.length})</h2>
       <div style="display:flex; gap:5px; flex-wrap:wrap;">
-        <button class="btn btn-secondary btn-sm" id="btnOpenLiveMonitorFromSched">📡 Theo dõi sân</button>
+        ${isRefereeOrAdmin() ? `<button class="btn btn-secondary btn-sm" id="btnOpenLiveMonitorFromSched">📡 Theo dõi sân</button>` : ''}
         <button class="btn btn-secondary btn-sm" id="btnQuickBracketFromSched">${Icons.bracket(14)} Sơ đồ cây</button>
         ${isAdmin() ? `<button class="btn btn-primary btn-sm" id="btnAddTie">+ Tạo cặp</button>` : ''}
       </div>
@@ -3042,11 +3157,7 @@ function renderScheduleView() {
     b.addEventListener('click', () => {
       const tie = store.ties.find((t) => t.id === b.dataset.watchTie);
       if (!tie) return;
-      prefs.activeTieId = tie.id;
-      const liveIdx = tie.matches.findIndex((m) => m.status === 'live');
-      prefs.activeMatchIdx = liveIdx !== -1 ? liveIdx : 0;
-      saveLocalPrefs(prefs);
-      switchTab('live');
+      openSpectatorTieDetailModal(tie);
     });
   });
 
@@ -3233,12 +3344,16 @@ function renderStandingsView() {
           openStartBracketMatchModal(tie);
           return;
         }
+        if (!isRefereeOrAdmin()) {
+          openSpectatorTieDetailModal(tie);
+          return;
+        }
         prefs.activeTieId = tie.id;
         const liveIdx = tie.matches.findIndex((m) => m.status === 'live');
         const nextUnfin = tie.matches.findIndex((m, i) => (i < 4 || sum.needsDecider) && m.status !== 'finished');
         prefs.activeMatchIdx = liveIdx !== -1 ? liveIdx : (nextUnfin !== -1 ? nextUnfin : 0);
         saveLocalPrefs(prefs);
-        switchTab(isRefereeOrAdmin() ? 'referee' : 'live');
+        switchTab('referee');
       });
     });
     return;
