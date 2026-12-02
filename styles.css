@@ -3667,3 +3667,150 @@ body.outdoor-mode .ref-court-pill.active {
     margin: 0 auto;
   }
 }
+
+/* ==========================================================================
+   COMMERCIAL MULTI-TENANT SAAS HUB & WHITE-LABEL BRANDING STUDIO STYLES
+   ========================================================================== */
+.brand-group {
+  cursor: pointer;
+}
+
+.bottom-nav.hidden {
+  display: none;
+}
+
+.hub-hero {
+  background: radial-gradient(circle at 85% 15%, rgba(249, 115, 22, 0.22), var(--bg-card) 68%);
+  border: 1.5px solid rgba(249, 115, 22, 0.42);
+  padding: 15px 14px;
+}
+
+.hub-tour-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  transition: border-color 0.15s ease;
+}
+
+.hub-tour-card.is-locked {
+  opacity: 0.72;
+  border-style: dashed;
+}
+
+.hub-tour-top {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.hub-tour-logo {
+  width: 50px;
+  height: 50px;
+  border-radius: 13px;
+  object-fit: cover;
+  border: 2px solid var(--accent-tiger);
+  flex-shrink: 0;
+  background: var(--bg-surface);
+}
+
+.swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.swatch-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-subtle);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text-primary);
+  text-align: left;
+  transition: all 0.14s ease;
+}
+
+.swatch-btn.active {
+  border-color: var(--accent-tiger);
+  background: rgba(249, 115, 22, 0.16);
+  box-shadow: 0 0 10px rgba(249, 115, 22, 0.22);
+}
+
+.swatch-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2.5px solid #ffffff;
+  flex-shrink: 0;
+}
+
+.pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+@media (max-width: 420px) {
+  .pricing-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pricing-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 10px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pricing-card.featured {
+  border-color: var(--accent-tiger);
+  background: rgba(249, 115, 22, 0.1);
+}
+
+.pricing-name {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+}
+
+.pricing-price {
+  font-size: 18px;
+  font-weight: 950;
+  color: var(--text-primary);
+}
+
+.pricing-price span {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.pricing-card ul {
+  margin: 4px 0 0;
+  padding-left: 15px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.platform-watermark {
+  text-align: center;
+  font-size: 10.5px;
+  color: var(--text-muted);
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1px dashed var(--border-subtle);
+  margin-top: 2px;
+}

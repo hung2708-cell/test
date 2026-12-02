@@ -1,0 +1,21 @@
+{
+  "rules": {
+    "directory": {
+      ".read": true,
+      "$slug": {
+        ".write": "auth != null && (!data.exists() || data.child('ownerUid').val() === auth.uid)"
+      }
+    },
+    "tournaments": {
+      "$slug": {
+        ".read": true,
+        ".write": "auth != null && (!data.exists() || data.child('ownerUid').val() === auth.uid)",
+        "tiesById": {
+          "$tieId": {
+            ".write": "auth != null"
+          }
+        }
+      }
+    }
+  }
+}

@@ -294,6 +294,7 @@ function renderSeriesTree({
   thirdNode,
   canStartMatch,
   hasFreeCourt,
+  logoUrl = './assets/logo.jpg',
 }) {
   const champion = finalNode.winnerTeam;
   return `
@@ -347,7 +348,7 @@ function renderSeriesTree({
           <div class="bk-col bk-col-champ">
             <div class="bk-col-header" style="color:${seriesCode === 'A' ? 'var(--accent-gold)' : 'var(--accent-cyan)'};">VÔ ĐỊCH ${seriesCode}</div>
             <div class="bk-champion-card ${champion ? 'has-champ' : ''}">
-              <img src="./assets/logo.jpg" alt="Cúp Bính Dần" class="bk-champ-logo" />
+              <img src="${esc(logoUrl)}" alt="Cúp Vô Địch" class="bk-champ-logo" />
               <div class="bk-champ-crown">${Icons.trophy(20)}</div>
               <div class="bk-champ-label">VÔ ĐỊCH SERIE ${seriesCode}</div>
               <div class="bk-champ-name" style="color:${champion?.color || 'var(--text-secondary)'}">
@@ -490,6 +491,7 @@ export function renderBracketView({ store, canStartMatch = false, seriesFilter =
       thirdNode: saThird,
       canStartMatch,
       hasFreeCourt,
+      logoUrl: store.branding?.logoUrl || './assets/logo.jpg',
     }) : ''}
 
     ${seriesFilter === 'all' || seriesFilter === 'B' ? renderSeriesTree({
@@ -503,6 +505,7 @@ export function renderBracketView({ store, canStartMatch = false, seriesFilter =
       thirdNode: sbThird,
       canStartMatch,
       hasFreeCourt,
+      logoUrl: store.branding?.logoUrl || './assets/logo.jpg',
     }) : ''}
   `;
 }

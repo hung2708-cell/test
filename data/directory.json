@@ -1,0 +1,16 @@
+{
+  "binh-dan-2026": {
+    "slug": "binh-dan-2026",
+    "tournamentName": "GIẢI BÍNH DẦN PICKLEBALL 2026",
+    "tagline": "Cúp Bính Dần Mở Rộng • QĐ 494/QĐ-TDTTVN",
+    "logoUrl": "./assets/logo.jpg",
+    "themeId": "tiger-amber",
+    "plan": "pro",
+    "locked": false,
+    "teamCount": 8,
+    "tieCount": 12,
+    "liveCount": 1,
+    "ownerEmail": "",
+    "updatedAt": "2026-12-02T08:11:40"
+  }
+}

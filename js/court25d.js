@@ -11,6 +11,7 @@
  */
 
 import { getCourtPositions } from './rules.js';
+import { getCourtColors } from './branding.js';
 
 const VIEW_W = 640;
 const VIEW_H = 385;
@@ -121,6 +122,8 @@ export function renderCourt25D({
   teamA,
   teamB,
   outdoorMode = false,
+  branding = null,
+  tournamentName = '',
 }) {
   const pos = getCourtPositions(matchState);
   const leftTeamKey = matchState.leftSideTeam; // 'A' or 'B'
@@ -205,11 +208,14 @@ export function renderCourt25D({
     netMeshLines.push(`<line ${lineAttrs(0, -10.8, 0, 10.8, nz, nz)} stroke="rgba(255,255,255,0.2)" stroke-width="0.8" />`);
   }
 
-  // Court color palette (dark tactical vs high-contrast outdoor)
-  const apronFill = outdoorMode ? '#14532D' : 'url(#apronGrad)';
-  const courtFill = outdoorMode ? '#1D4ED8' : 'url(#courtGrad)';
-  const kitchenFill = outdoorMode ? '#0F294A' : 'url(#kitchenGrad)';
+  // Dynamic court color palette from Tenant Branding Studio (or outdoor high-contrast)
+  const palette = getCourtColors(branding, outdoorMode);
+  const accentCap = branding?.customAccent || '#F97316';
+  const apronFill = 'url(#apronGrad)';
+  const courtFill = 'url(#courtGrad)';
+  const kitchenFill = 'url(#kitchenGrad)';
   const lineColor = '#F8FAFC';
+  const courtWatermark = (branding?.sponsorText || tournamentName || '').trim().slice(0, 34).toUpperCase();
 
   // Box labels
   const boxLabels = [
@@ -327,17 +333,17 @@ export function renderCourt25D({
     <svg class="court-25d-svg" viewBox="0 0 ${VIEW_W} ${VIEW_H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Sân Pickleball 2.5D với chấm phát sáng người giao và đỡ bóng">
       <defs>
         <linearGradient id="apronGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#0F2922" />
-          <stop offset="100%" stop-color="#143D33" />
+          <stop offset="0%" stop-color="${palette.apronTop}" />
+          <stop offset="100%" stop-color="${palette.apronBottom}" />
         </linearGradient>
         <linearGradient id="courtGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#164E8A" />
-          <stop offset="55%" stop-color="#1D63B8" />
-          <stop offset="100%" stop-color="#1E5CA8" />
+          <stop offset="0%" stop-color="${palette.courtTop}" />
+          <stop offset="55%" stop-color="${palette.courtMid}" />
+          <stop offset="100%" stop-color="${palette.courtBottom}" />
         </linearGradient>
         <linearGradient id="kitchenGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#0E2E52" />
-          <stop offset="100%" stop-color="#163F6E" />
+          <stop offset="0%" stop-color="${palette.kitchenTop}" />
+          <stop offset="100%" stop-color="${palette.kitchenBottom}" />
         </linearGradient>
         <linearGradient id="slabFront" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#1E293B" />
@@ -424,6 +430,8 @@ export function renderCourt25D({
         <text x="0" y="3" text-anchor="middle" fill="${rightTeam?.color || '#38BDF8'}" font-size="10" font-weight="900" letter-spacing="1">${escapeXml((rightTeam?.shortName || 'ĐỘI B').toUpperCase())}</text>
       </g>
 
+      ${courtWatermark ? `<text x="${project(0, 12.1, 0).x}" y="${project(0, 12.1, 0).y + 3}" text-anchor="middle" fill="rgba(255,255,255,0.42)" font-size="9.5" font-weight="900" letter-spacing="1.6">${escapeXml(courtWatermark)}</text>` : ''}
+
       <!-- 3D Raised Pickleball Net -->
       <g class="court-net">
         <!-- Translucent Mesh Body -->
@@ -436,10 +444,10 @@ export function renderCourt25D({
           fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" />
         <!-- Far Net Post -->
         <line x1="${farPostBase.x}" y1="${farPostBase.y}" x2="${farPostTop.x}" y2="${farPostTop.y}" stroke="#1E293B" stroke-width="5.2" stroke-linecap="round" />
-        <circle cx="${farPostTop.x}" cy="${farPostTop.y}" r="3.2" fill="#F97316" />
+        <circle cx="${farPostTop.x}" cy="${farPostTop.y}" r="3.2" fill="${accentCap}" />
         <!-- Near Net Post -->
         <line x1="${nearPostBase.x}" y1="${nearPostBase.y}" x2="${nearPostTop.x}" y2="${nearPostTop.y}" stroke="#0F172A" stroke-width="6.5" stroke-linecap="round" />
-        <circle cx="${nearPostTop.x}" cy="${nearPostTop.y}" r="4.0" fill="#F97316" stroke="#FFF" stroke-width="0.9" />
+        <circle cx="${nearPostTop.x}" cy="${nearPostTop.y}" r="4.0" fill="${accentCap}" stroke="#FFF" stroke-width="0.9" />
       </g>
 
       <!-- Glowing 3D Parabolic Serve Trajectory Arc -->

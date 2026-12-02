@@ -1,18 +1,24 @@
 /**
- * Tournament State Store, Multi-Backend Real-Time Sync Client & Role Auth
- * Supports 3 modes seamlessly (auto-detected):
- *  1. Firebase Realtime Database (GitHub Pages Real-time Sync via REST + SSE)
- *  2. Local Python LAN Server (server.py via /api/state + SSE)
- *  3. Offline / Static localStorage fallback
+ * Multi-Tenant Tournament Store, Directory Manager, Firebase Auth & Real-Time Sync
+ * Supports 3 backends seamlessly:
+ *  1. Firebase Realtime Database Multi-Tenant (/directory + /tournaments/<slug>)
+ *  2. Local Python Multi-Tenant Server (server.py /api/tournaments + /api/state?slug=...)
+ *  3. Offline / Static localStorage multi-tournament mode
  */
 
 import { createInitialMatchState, MATCH_SLOTS } from './rules.js';
-import { FIREBASE_DB_URL } from './config.js';
+import { FIREBASE_DB_URL, FIREBASE_API_KEY, PLATFORM_CONFIG } from './config.js';
+import { createDefaultBranding, slugifyVietnamese } from './branding.js';
 
-const STORAGE_KEY = 'binhdan_pickleball_v3';
-const PREFS_KEY = 'binhdan_pickleball_prefs_v1';
-const AUTH_KEY = 'binhdan_pickleball_auth_v1';
+const DIR_KEY = 'pickpro_directory_v1';
+const TOUR_PREFIX = 'pickpro_tour_v1_';
+const PREFS_KEY = 'pickpro_prefs_v1';
 const FB_URL_KEY = 'binhdan_firebase_url_v1';
+const FB_API_KEY_STORE = 'pickpro_firebase_apikey_v1';
+const FB_AUTH_KEY = 'pickpro_fb_auth_v1';
+const SUPER_AUTH_KEY = 'pickpro_superadmin_v1';
+
+export const DEFAULT_DEMO_SLUG = 'binh-dan-2026';
 
 let idCounter = 100;
 export function uid(prefix = 'id') {
@@ -20,7 +26,17 @@ export function uid(prefix = 'id') {
   return `${prefix}_${Date.now().toString(36)}_${idCounter}`;
 }
 
-// ==================== FIREBASE URL HELPERS ====================
+// ==================== URL SLUG & FIREBASE CONFIG ====================
+export function getSlugFromUrl() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get('giai') || params.get('t') || '';
+    return raw ? slugifyVietnamese(raw) : '';
+  } catch (_) {
+    return '';
+  }
+}
+
 export function normalizeFirebaseUrl(url) {
   const s = String(url || '').trim().replace(/\/+$/, '');
   if (!s) return '';
@@ -29,7 +45,6 @@ export function normalizeFirebaseUrl(url) {
 }
 
 export function getConfiguredFirebaseUrl() {
-  // Priority 1: URL query ?db=https://...
   try {
     const params = new URLSearchParams(window.location.search);
     const qDb = normalizeFirebaseUrl(params.get('db'));
@@ -38,12 +53,8 @@ export function getConfiguredFirebaseUrl() {
       return qDb;
     }
   } catch (_) {}
-
-  // Priority 2: Hardcoded js/config.js (best for GitHub Pages!)
   const cfgDb = normalizeFirebaseUrl(FIREBASE_DB_URL);
   if (cfgDb) return cfgDb;
-
-  // Priority 3: Saved via Admin Dashboard on this device
   try {
     return normalizeFirebaseUrl(localStorage.getItem(FB_URL_KEY));
   } catch (_) {
@@ -60,7 +71,80 @@ export function saveCustomFirebaseUrl(url) {
   return clean;
 }
 
-// ==================== USER LOCAL PREFERENCES (PER DEVICE) ====================
+export function getConfiguredFirebaseApiKey() {
+  if (FIREBASE_API_KEY && FIREBASE_API_KEY.trim()) return FIREBASE_API_KEY.trim();
+  try {
+    return (localStorage.getItem(FB_API_KEY_STORE) || '').trim();
+  } catch (_) {
+    return '';
+  }
+}
+
+export function saveCustomFirebaseApiKey(key) {
+  const clean = String(key || '').trim();
+  try {
+    if (clean) localStorage.setItem(FB_API_KEY_STORE, clean);
+    else localStorage.removeItem(FB_API_KEY_STORE);
+  } catch (_) {}
+  return clean;
+}
+
+// ==================== FIREBASE AUTH (EMAIL/PASSWORD REST) ====================
+export function loadFirebaseAuth() {
+  try {
+    const raw = sessionStorage.getItem(FB_AUTH_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (_) {}
+  return null;
+}
+
+export function saveFirebaseAuth(obj) {
+  try {
+    if (obj) sessionStorage.setItem(FB_AUTH_KEY, JSON.stringify(obj));
+    else sessionStorage.removeItem(FB_AUTH_KEY);
+  } catch (_) {}
+}
+
+export async function firebaseAuthRequest(mode, email, password) {
+  const apiKey = getConfiguredFirebaseApiKey();
+  if (!apiKey) {
+    return { ok: false, error: 'Chưa cấu hình Firebase Web API Key trong Cài đặt nền tảng' };
+  }
+  const endpoint =
+    mode === 'signup'
+      ? `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${encodeURIComponent(apiKey)}`
+      : `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`;
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, returnSecureToken: true }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      const code = data?.error?.message || 'AUTH_ERROR';
+      const map = {
+        EMAIL_EXISTS: 'Email này đã được đăng ký!',
+        EMAIL_NOT_FOUND: 'Không tìm thấy tài khoản email này!',
+        INVALID_PASSWORD: 'Sai mật khẩu!',
+        INVALID_LOGIN_CREDENTIALS: 'Sai email hoặc mật khẩu!',
+        WEAK_PASSWORD: 'Mật khẩu phải từ 6 ký tự trở lên!',
+      };
+      return { ok: false, error: map[code] || `Lỗi xác thực: ${code}` };
+    }
+    const authObj = {
+      uid: data.localId,
+      email: data.email,
+      idToken: data.idToken,
+    };
+    saveFirebaseAuth(authObj);
+    return { ok: true, user: authObj };
+  } catch (_) {
+    return { ok: false, error: 'Không kết nối được Firebase Auth' };
+  }
+}
+
+// ==================== SESSION AUTH & PREFERENCES ====================
 export function loadLocalPrefs() {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
@@ -80,31 +164,40 @@ export function saveLocalPrefs(prefs) {
   } catch (_) {}
 }
 
-// ==================== ROLE SESSION AUTH ====================
-export function loadAuthSession() {
+export function loadAuthSession(slug = DEFAULT_DEMO_SLUG) {
   try {
-    const raw = sessionStorage.getItem(AUTH_KEY);
+    const raw = sessionStorage.getItem(`pickpro_auth_${slug}`);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && ['viewer', 'referee', 'admin'].includes(parsed.role)) {
-        return {
-          role: parsed.role,
-          pin: parsed.pin || '',
-          referee: parsed.referee || null,
-        };
+        return parsed;
       }
     }
   } catch (_) {}
-  return { role: 'viewer', pin: '', referee: null };
+  return { role: 'viewer', pin: '' };
 }
 
-export function saveAuthSession(session) {
+export function saveAuthSession(slug, session) {
   try {
-    sessionStorage.setItem(AUTH_KEY, JSON.stringify(session));
+    sessionStorage.setItem(`pickpro_auth_${slug}`, JSON.stringify(session));
   } catch (_) {}
 }
 
-// ==================== FIREBASE NORMALIZATION HELPERS ====================
+export function loadSuperAdminSession() {
+  try {
+    const raw = sessionStorage.getItem(SUPER_AUTH_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (_) {}
+  return { isSuperAdmin: false, pin: '' };
+}
+
+export function saveSuperAdminSession(obj) {
+  try {
+    sessionStorage.setItem(SUPER_AUTH_KEY, JSON.stringify(obj));
+  } catch (_) {}
+}
+
+// ==================== NORMALIZATION & SUMMARY HELPERS ====================
 function toArray(val) {
   if (!val) return [];
   if (Array.isArray(val)) return val.filter((x) => x !== undefined);
@@ -142,11 +235,10 @@ function normalizeMatch(m, stage, idx) {
 }
 
 function normalizeLineup4(raw) {
-  const arr = [0, 1, 2, 3].map((i) => {
+  return [0, 1, 2, 3].map((i) => {
     const slot = raw?.[i];
     return [slot?.[0] ?? null, slot?.[1] ?? null];
   });
-  return arr;
 }
 
 function normalizeTie(tie) {
@@ -170,85 +262,68 @@ function normalizeTie(tie) {
   };
 }
 
-export function defaultTournamentInfo() {
-  return {
-    subtitle: 'Giải Pickleball Đồng Đội 4 Trận Đôi — Chuẩn QĐ 494',
-    dateText: 'Chủ nhật • Khai mạc 07:30',
-    location: 'Cụm sân Pickleball Bính Dần',
-    organizer: 'Ban Tổ Chức CLB Bính Dần',
-    contact: '',
-    description: '',
-    logoUrl: '',
-    bannerUrl: '',
-    gallery: [],
-  };
-}
-
-export function defaultRefereesList() {
-  return [
-    { id: 'ref_1', name: 'TT. Nguyễn Văn An', pin: '1101', court: 'Sân 1', phone: '', active: true },
-    { id: 'ref_2', name: 'TT. Trần Minh Quân', pin: '1102', court: 'Sân 2', phone: '', active: true },
-    { id: 'ref_3', name: 'TT. Lê Quốc Huy', pin: '1103', court: 'Sân 3', phone: '', active: true },
-    { id: 'ref_4', name: 'TT. Phạm Thu Trang', pin: '1104', court: 'Sân 4', phone: '', active: true },
-  ];
-}
-
-export function normalizeTournamentInfo(raw) {
-  const base = defaultTournamentInfo();
-  if (!raw || typeof raw !== 'object') return base;
-  return {
-    ...base,
-    ...raw,
-    gallery: toArray(raw.gallery)
-      .filter((img) => img && typeof img === 'object' && img.url)
-      .map((img) => ({
-        id: img.id || uid('img'),
-        url: String(img.url),
-        caption: String(img.caption || ''),
-        uploadedAt: img.uploadedAt || '',
-      })),
-  };
-}
-
-export function normalizeReferees(raw) {
-  return toArray(raw)
-    .filter((r) => r && typeof r === 'object')
-    .map((r, idx) => ({
-      id: r.id || uid(`ref${idx + 1}`),
-      name: String(r.name || `Trọng tài ${idx + 1}`),
-      pin: r.pin != null ? String(r.pin) : '',
-      court: String(r.court || ''),
-      phone: String(r.phone || ''),
-      active: r.active !== false,
-    }));
-}
-
-export function normalizeStore(raw) {
-  if (!raw || typeof raw !== 'object') return createSampleTournament();
-  const teams = toArray(raw.teams).map((t) => ({
-    ...t,
-    players: toArray(t.players),
-  }));
-  const ties = toArray(raw.ties).map(normalizeTie);
-  const courts = toArray(raw.courts).length ? toArray(raw.courts) : ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'];
-  const groups = toArray(raw.groups).length ? toArray(raw.groups) : ['A', 'B'];
+export function normalizeStore(raw, fallbackSlug = DEFAULT_DEMO_SLUG) {
+  if (!raw || typeof raw !== 'object') return createSampleTournament(fallbackSlug);
+  const ti = raw.tournamentInfo && typeof raw.tournamentInfo === 'object' ? raw.tournamentInfo : {};
+  const branding = createDefaultBranding({
+    ...(raw.branding || {}),
+    logoUrl: raw.branding?.logoUrl || ti.logoUrl || './assets/logo.jpg',
+    tagline: raw.branding?.tagline || ti.subtitle || 'Chuẩn Luật QĐ 494/QĐ-TDTTVN',
+  });
   return {
     ...raw,
-    tournamentName: raw.tournamentName || 'GIẢI BÍNH DẦN PICKLEBALL',
+    slug: raw.slug || fallbackSlug,
+    tournamentName: raw.tournamentName || 'GIẢI PICKLEBALL',
     ballInfo: raw.ballInfo || '',
-    tournamentInfo: normalizeTournamentInfo(raw.tournamentInfo),
+    branding,
+    tournamentInfo: {
+      subtitle: ti.subtitle || branding.tagline || '',
+      dateText: ti.dateText || '',
+      location: ti.location || '',
+      organizer: ti.organizer || '',
+      contact: ti.contact || '',
+      description: ti.description || '',
+      logoUrl: branding.logoUrl || ti.logoUrl || '',
+      bannerUrl: ti.bannerUrl || '',
+      gallery: toArray(ti.gallery),
+    },
+    referees: toArray(raw.referees),
+    locked: Boolean(raw.locked),
+    ownerUid: raw.ownerUid || '',
+    ownerEmail: raw.ownerEmail || '',
     pins: {
       adminPin: String(raw.pins?.adminPin || '8888'),
       refereePin: String(raw.pins?.refereePin || '1111'),
     },
-    groups,
-    courts,
-    referees: Array.isArray(raw.referees) || (raw.referees && typeof raw.referees === 'object')
-      ? normalizeReferees(raw.referees)
-      : defaultRefereesList(),
-    teams,
-    ties,
+    groups: toArray(raw.groups).length ? toArray(raw.groups) : ['A', 'B'],
+    courts: toArray(raw.courts).length ? toArray(raw.courts) : ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'],
+    teams: toArray(raw.teams).map((t) => ({ ...t, players: toArray(t.players) })),
+    ties: toArray(raw.ties).map(normalizeTie),
     drawOrder: raw.drawOrder && typeof raw.drawOrder === 'object' ? raw.drawOrder : {},
+  };
+}
+
+export function buildTournamentSummary(slug, state) {
+  const b = state.branding || createDefaultBranding();
+  const logoUrl = b.logoUrl || state.tournamentInfo?.logoUrl || './assets/logo.jpg';
+  const liveCount = (state.ties || []).reduce(
+    (acc, tie) => acc + (tie.matches || []).filter((m) => m.status === 'live').length,
+    0
+  );
+  return {
+    slug,
+    tournamentName: state.tournamentName || slug.toUpperCase(),
+    tagline: b.tagline || state.tournamentInfo?.subtitle || '',
+    logoUrl,
+    themeId: b.themeId || 'tiger-amber',
+    plan: b.plan || 'pro',
+    locked: Boolean(state.locked),
+    teamCount: (state.teams || []).length,
+    tieCount: (state.ties || []).length,
+    liveCount,
+    ownerUid: state.ownerUid || '',
+    ownerEmail: state.ownerEmail || '',
+    updatedAt: new Date().toISOString(),
   };
 }
 
@@ -260,13 +335,18 @@ export function toFirebasePayload(state) {
     tiesById[t.id] = t;
   });
   return {
-    tournamentName: state.tournamentName || 'GIẢI BÍNH DẦN PICKLEBALL',
+    slug: state.slug || DEFAULT_DEMO_SLUG,
+    tournamentName: state.tournamentName || 'GIẢI PICKLEBALL',
     ballInfo: state.ballInfo || '',
-    tournamentInfo: normalizeTournamentInfo(state.tournamentInfo),
+    branding: createDefaultBranding(state.branding || {}),
+    tournamentInfo: state.tournamentInfo || null,
+    referees: state.referees || [],
+    locked: Boolean(state.locked),
+    ownerUid: state.ownerUid || '',
+    ownerEmail: state.ownerEmail || '',
     pins: state.pins || { adminPin: '8888', refereePin: '1111' },
     groups: state.groups || ['A', 'B'],
     courts: state.courts || ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'],
-    referees: normalizeReferees(state.referees),
     teams: state.teams || [],
     drawOrder: state.drawOrder || {},
     tieOrder,
@@ -275,13 +355,8 @@ export function toFirebasePayload(state) {
   };
 }
 
-export function fromFirebasePayload(fb) {
+export function fromFirebasePayload(fb, fallbackSlug = DEFAULT_DEMO_SLUG) {
   if (!fb || typeof fb !== 'object') return null;
-  const teams = toArray(fb.teams).map((t) => ({
-    ...t,
-    players: toArray(t.players),
-  }));
-
   let ties = [];
   if (fb.tiesById && typeof fb.tiesById === 'object') {
     const order = toArray(fb.tieOrder);
@@ -300,22 +375,7 @@ export function fromFirebasePayload(fb) {
   } else if (fb.ties) {
     ties = toArray(fb.ties).map(normalizeTie);
   }
-
-  return normalizeStore({
-    tournamentName: fb.tournamentName || 'GIẢI BÍNH DẦN PICKLEBALL',
-    ballInfo: fb.ballInfo || '',
-    tournamentInfo: fb.tournamentInfo,
-    pins: {
-      adminPin: String(fb.pins?.adminPin || '8888'),
-      refereePin: String(fb.pins?.refereePin || '1111'),
-    },
-    groups: toArray(fb.groups).length ? toArray(fb.groups) : ['A', 'B'],
-    courts: toArray(fb.courts).length ? toArray(fb.courts) : ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'],
-    referees: fb.referees,
-    teams,
-    ties,
-    drawOrder: fb.drawOrder && typeof fb.drawOrder === 'object' ? fb.drawOrder : {},
-  });
+  return normalizeStore({ ...fb, ties }, fallbackSlug);
 }
 
 function applyFirebasePathPatch(rootObj, path, data, isPatch = false) {
@@ -344,12 +404,12 @@ function applyFirebasePathPatch(rootObj, path, data, isPatch = false) {
   return clone;
 }
 
-// ==================== TIE & SAMPLE DATA BUILDERS ====================
+// ==================== TIE & SAMPLE TOURNAMENT BUILDERS ====================
 export function createTie({
   id = uid('tie'),
   stage = 'group',
-  series = null, // 'A' | 'B' | null
-  bracketKey = null, // 'SA_SF1' | 'SA_SF2' | 'SA_F' | 'SA_3RD' | 'SB_SF1' | 'SB_SF2' | 'SB_F' | 'SB_3RD'
+  series = null,
+  bracketKey = null,
   roundLabel = 'Vòng bảng',
   group = 'A',
   courtName = 'Sân 1',
@@ -438,11 +498,10 @@ export function createTie({
   };
 }
 
-export function generateRoundRobinTies(teams, existingTies, courts = ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'], referees = []) {
+export function generateRoundRobinTies(teams, existingTies) {
   const groups = [...new Set(teams.map((t) => t.group))].sort();
-  const courtList = Array.isArray(courts) && courts.length ? courts : ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'];
   const created = [];
-  let courtCounter = 0;
+  let courtCounter = 1;
 
   for (const g of groups) {
     const gTeams = teams.filter((t) => t.group === g);
@@ -458,15 +517,12 @@ export function generateRoundRobinTies(teams, existingTies, courts = ['Sân 1', 
               (tie.teamAId === tB.id && tie.teamBId === tA.id))
         );
         if (!exists) {
-          const assignedCourt = courtList[courtCounter % courtList.length];
-          const assignedRef = (referees || []).find((r) => r.active !== false && r.court === assignedCourt);
           created.push(
             createTie({
               stage: 'group',
               roundLabel: `Bảng ${g} • Lượt ${roundIdx}`,
               group: g,
-              courtName: assignedCourt,
-              refereeName: assignedRef ? assignedRef.name : 'Trọng tài sân',
+              courtName: `Sân ${((courtCounter - 1) % 4) + 1}`,
               teamAId: tA.id,
               teamBId: tB.id,
               teamA: tA,
@@ -496,7 +552,7 @@ function makeFinishedDoubles(stage, playersA, playersB, scoreA, scoreB) {
   return m;
 }
 
-export function createSampleTournament() {
+export function createSampleTournament(slug = DEFAULT_DEMO_SLUG) {
   const teams = [
     {
       id: 't_hovang',
@@ -645,7 +701,6 @@ export function createSampleTournament() {
   ];
 
   const byId = Object.fromEntries(teams.map((t) => [t.id, t]));
-
   const makeDoneTie = ({ id, roundLabel, group, courtName, teamAId, teamBId, scores }) => {
     const t = createTie({
       id,
@@ -664,7 +719,6 @@ export function createSampleTournament() {
     return t;
   };
 
-  // GROUP A: 5/6 ties finished; last tie (Hổ Vàng vs Mãnh Hổ) is LIVE at Match 4 (14-12-1 -> 1 point finishes Group A & triggers auto-transfer to Serie A & Serie B!)
   const tieA1 = createTie({
     id: 'tie_a1',
     stage: 'group',
@@ -697,7 +751,6 @@ export function createSampleTournament() {
   const tieA5 = makeDoneTie({ id: 'tie_a5', roundLabel: 'Bảng A • Lượt 4', group: 'A', courtName: 'Sân 3', teamAId: 't_manhho', teamBId: 't_holua', scores: [[15, 9], [15, 10], [15, 12], [15, 11]] });
   const tieA6 = makeDoneTie({ id: 'tie_a6', roundLabel: 'Bảng A • Lượt 5', group: 'A', courtName: 'Sân 3', teamAId: 't_sonlam', teamBId: 't_holua', scores: [[15, 12], [15, 13], [10, 15], [15, 11]] });
 
-  // GROUP B: ALL 6/6 group ties COMPLETED! Rank 1 (Bạch Hổ) & 2 (Lửa Rừng) -> Serie A; Rank 3 (Long Hổ) & 4 (Mãnh Long) -> Serie B!
   const tieB1 = makeDoneTie({ id: 'tie_b1', roundLabel: 'Bảng B • Lượt 1', group: 'B', courtName: 'Sân 3', teamAId: 't_bachho', teamBId: 't_luarung', scores: [[15, 12], [13, 15], [15, 11], [15, 13]] });
   const tieB2 = makeDoneTie({ id: 'tie_b2', roundLabel: 'Bảng B • Lượt 2', group: 'B', courtName: 'Sân 4', teamAId: 't_bachho', teamBId: 't_longho', scores: [[15, 9], [15, 10], [15, 12], [11, 15]] });
   const tieB3 = makeDoneTie({ id: 'tie_b3', roundLabel: 'Bảng B • Lượt 3', group: 'B', courtName: 'Sân 4', teamAId: 't_bachho', teamBId: 't_manhlong', scores: [[15, 8], [15, 9], [15, 7], [15, 10]] });
@@ -706,67 +759,133 @@ export function createSampleTournament() {
   const tieB6 = makeDoneTie({ id: 'tie_b6', roundLabel: 'Bảng B • Lượt 6', group: 'B', courtName: 'Sân 4', teamAId: 't_longho', teamBId: 't_manhlong', scores: [[15, 11], [14, 15], [15, 12], [15, 10]] });
 
   return {
+    slug,
     tournamentName: 'GIẢI BÍNH DẦN PICKLEBALL 2026',
     ballInfo: 'Bóng thi đấu chuẩn BTC (40 lỗ ngoài trời)',
-    tournamentInfo: defaultTournamentInfo(),
+    branding: createDefaultBranding({
+      logoUrl: './assets/logo.jpg',
+      tagline: 'Cúp Bính Dần Mở Rộng • QĐ 494/QĐ-TDTTVN',
+      themeId: 'tiger-amber',
+      courtPresetId: 'pro-blue',
+      sponsorText: 'BÍNH DẦN PICKLEBALL 2026',
+      plan: 'pro',
+    }),
+    locked: false,
+    ownerUid: '',
+    ownerEmail: '',
     pins: {
       adminPin: '8888',
       refereePin: '1111',
     },
     groups: ['A', 'B'],
     courts: ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'],
-    referees: defaultRefereesList(),
     teams,
     ties: [tieA1, tieA2, tieA3, tieA4, tieA5, tieA6, tieB1, tieB2, tieB3, tieB4, tieB5, tieB6],
     drawOrder: {},
   };
 }
 
-export function createEmptyStore() {
+export function createEmptyStore({
+  slug = `giai-${Date.now().toString(36)}`,
+  tournamentName = 'GIẢI PICKLEBALL MỞ RỘNG',
+  branding = {},
+  adminPin = '8888',
+  refereePin = '1111',
+  ownerUid = '',
+  ownerEmail = '',
+} = {}) {
   return {
-    tournamentName: 'GIẢI BÍNH DẦN PICKLEBALL',
+    slug,
+    tournamentName,
     ballInfo: 'Bóng thi đấu BTC công bố',
-    tournamentInfo: defaultTournamentInfo(),
+    branding: createDefaultBranding(branding),
+    locked: false,
+    ownerUid,
+    ownerEmail,
     pins: {
-      adminPin: '8888',
-      refereePin: '1111',
+      adminPin: String(adminPin || '8888'),
+      refereePin: String(refereePin || '1111'),
     },
     groups: ['A', 'B'],
     courts: ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'],
-    referees: defaultRefereesList(),
     teams: [],
     ties: [],
     drawOrder: {},
   };
 }
 
-export function loadLocalStore() {
+// ==================== LOCAL MULTI-TENANT STORAGE ====================
+export function loadLocalDirectory() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(DIR_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.teams) && Array.isArray(parsed.ties)) {
-        return normalizeStore(parsed);
+      if (parsed && typeof parsed === 'object' && Object.keys(parsed).length) {
+        return parsed;
       }
     }
   } catch (_) {}
-  const sample = createSampleTournament();
-  saveLocalStore(sample);
-  return sample;
+
+  // Seed default demo tournament into local directory
+  const demo = createSampleTournament(DEFAULT_DEMO_SLUG);
+  saveLocalTournament(DEFAULT_DEMO_SLUG, demo);
+  const dir = { [DEFAULT_DEMO_SLUG]: buildTournamentSummary(DEFAULT_DEMO_SLUG, demo) };
+  saveLocalDirectory(dir);
+  return dir;
 }
 
-export function saveLocalStore(data) {
+export function saveLocalDirectory(dirMap) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    localStorage.setItem(DIR_KEY, JSON.stringify(dirMap));
   } catch (_) {}
 }
 
-// ==================== MULTI-BACKEND REAL-TIME SYNC CLIENT ====================
+export function loadLocalTournament(slug = DEFAULT_DEMO_SLUG) {
+  try {
+    const raw = localStorage.getItem(TOUR_PREFIX + slug);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.teams) && Array.isArray(parsed.ties)) {
+        if (!parsed.branding) parsed.branding = createDefaultBranding();
+        parsed.slug = slug;
+        return parsed;
+      }
+    }
+  } catch (_) {}
+  if (slug === DEFAULT_DEMO_SLUG) {
+    const demo = createSampleTournament(DEFAULT_DEMO_SLUG);
+    saveLocalTournament(DEFAULT_DEMO_SLUG, demo);
+    return demo;
+  }
+  return null;
+}
+
+export function saveLocalTournament(slug, data) {
+  try {
+    data.slug = slug;
+    localStorage.setItem(TOUR_PREFIX + slug, JSON.stringify(data));
+    const dir = loadLocalDirectory();
+    dir[slug] = buildTournamentSummary(slug, data);
+    saveLocalDirectory(dir);
+  } catch (_) {}
+}
+
+export function deleteLocalTournament(slug) {
+  try {
+    localStorage.removeItem(TOUR_PREFIX + slug);
+    const dir = loadLocalDirectory();
+    delete dir[slug];
+    saveLocalDirectory(dir);
+  } catch (_) {}
+}
+
+// ==================== MULTI-TENANT REAL-TIME SYNC CLIENT ====================
 export class SyncClient {
   constructor(onRemoteState) {
     this.onRemoteState = onRemoteState;
     this.mode = 'local'; // 'firebase' | 'server' | 'local'
     this.liveConnected = false;
+    this.slug = '';
     this.firebaseUrl = '';
     this.fbDocCache = null;
     this.serverInfo = null;
@@ -776,7 +895,7 @@ export class SyncClient {
 
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && this.mode === 'firebase' && this.firebaseUrl) {
+        if (!document.hidden && this.mode === 'firebase' && this.firebaseUrl && this.slug) {
           this.refreshFirebaseOnce();
         }
       });
@@ -794,121 +913,221 @@ export class SyncClient {
     }
   }
 
-  async connect(localFallbackState, authPin = '') {
-    this.disconnect();
+  _fbAuthQuery() {
+    const fbUser = loadFirebaseAuth();
+    return fbUser?.idToken ? `?auth=${encodeURIComponent(fbUser.idToken)}` : '';
+  }
 
-    // 1. Try Firebase Realtime Database first if configured (GitHub Pages Real-time mode!)
+  /**
+   * Detect backend (Firebase > Local server.py > LocalStorage) and load platform tournament directory!
+   */
+  async loadDirectory() {
+    const localDirMap = loadLocalDirectory();
     const fbUrl = getConfiguredFirebaseUrl();
+
     if (fbUrl) {
-      const fbRes = await this.connectFirebase(fbUrl, localFallbackState);
-      if (fbRes.liveConnected) return fbRes;
+      try {
+        const res = await fetch(`${fbUrl}/directory.json`, { cache: 'no-store' });
+        if (res.ok) {
+          this.firebaseUrl = fbUrl;
+          this.mode = 'firebase';
+          this.liveConnected = true;
+          const data = await res.json();
+          if (data && typeof data === 'object' && Object.keys(data).length) {
+            saveLocalDirectory(data);
+            return { mode: 'firebase', directory: Object.values(data) };
+          }
+          // Bootstrap Firebase directory with demo tournament if empty
+          const demo = createSampleTournament(DEFAULT_DEMO_SLUG);
+          await this.createTournamentOnBackend(DEFAULT_DEMO_SLUG, demo);
+          return { mode: 'firebase', directory: [buildTournamentSummary(DEFAULT_DEMO_SLUG, demo)] };
+        }
+      } catch (_) {}
     }
 
-    // 2. Try local Python server.py if running
+    try {
+      const [infoRes, dirRes] = await Promise.all([
+        fetch('/api/info', { cache: 'no-store' }),
+        fetch('/api/tournaments', { cache: 'no-store' }),
+      ]);
+      if (infoRes.ok && dirRes.ok) {
+        this.serverInfo = await infoRes.json();
+        const dirJson = await dirRes.json();
+        this.mode = 'server';
+        this.liveConnected = true;
+        if (dirJson.tournaments && dirJson.tournaments.length) {
+          return { mode: 'server', directory: dirJson.tournaments };
+        }
+        // Bootstrap server with default demo tournament
+        const demo = createSampleTournament(DEFAULT_DEMO_SLUG);
+        await this.createTournamentOnBackend(DEFAULT_DEMO_SLUG, demo);
+        return { mode: 'server', directory: [buildTournamentSummary(DEFAULT_DEMO_SLUG, demo)] };
+      }
+    } catch (_) {}
+
+    this.mode = 'local';
+    this.liveConnected = false;
+    return { mode: 'local', directory: Object.values(localDirMap) };
+  }
+
+  async createTournamentOnBackend(slug, state) {
+    saveLocalTournament(slug, state);
+    const summary = buildTournamentSummary(slug, state);
+
+    if (this.mode === 'firebase' && this.firebaseUrl) {
+      const q = this._fbAuthQuery();
+      const payload = toFirebasePayload(state);
+      const [r1, r2] = await Promise.all([
+        fetch(`${this.firebaseUrl}/tournaments/${encodeURIComponent(slug)}.json${q}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }),
+        fetch(`${this.firebaseUrl}/directory/${encodeURIComponent(slug)}.json${q}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(summary),
+        }),
+      ]);
+      if (!r1.ok || !r2.ok) {
+        return { ok: false, error: `Firebase trả lỗi (${r1.status}/${r2.status}) — Kiểm tra Firebase Rules` };
+      }
+      return { ok: true, slug, summary };
+    }
+
+    if (this.mode === 'server') {
+      try {
+        const res = await fetch('/api/tournaments', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slug, state }),
+        });
+        const data = await res.json();
+        return data;
+      } catch (_) {
+        return { ok: false, error: 'Lỗi tạo giải trên máy chủ' };
+      }
+    }
+
+    return { ok: true, slug, summary };
+  }
+
+  async connectTournament(slug, authPin = '') {
+    this.disconnect();
+    this.slug = slug;
+    const localState = loadLocalTournament(slug);
+    const fbUrl = getConfiguredFirebaseUrl();
+
+    if (fbUrl) {
+      const res = await this.connectFirebaseTournament(fbUrl, slug, localState);
+      if (res.liveConnected) return res;
+    }
+
     try {
       const [infoRes, stateRes] = await Promise.all([
         fetch('/api/info', { cache: 'no-store' }),
-        fetch('/api/state', {
+        fetch(`/api/state?slug=${encodeURIComponent(slug)}`, {
           cache: 'no-store',
           headers: authPin ? { 'X-Pin': authPin } : {},
         }),
       ]);
-      if (!infoRes.ok || !stateRes.ok) throw new Error('No local backend');
+      if (!infoRes.ok || !stateRes.ok) throw new Error('No local server');
 
       this.serverInfo = await infoRes.json();
       const stateJson = await stateRes.json();
       this.mode = 'server';
       this.liveConnected = true;
 
-      let activeState = localFallbackState;
+      let activeState = localState;
       if (stateJson.initialized && stateJson.state) {
-        activeState = normalizeStore(stateJson.state);
+        activeState = stateJson.state;
         this.lastVersion = stateJson.version || 0;
-        saveLocalStore(activeState);
-      } else {
-        await fetch('/api/init', {
+        saveLocalTournament(slug, activeState);
+      } else if (slug === DEFAULT_DEMO_SLUG) {
+        activeState = localState || createSampleTournament(slug);
+        await fetch(`/api/init?slug=${encodeURIComponent(slug)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ state: localFallbackState }),
+          body: JSON.stringify({ state: activeState }),
         });
+      } else if (!activeState) {
+        return { liveConnected: true, mode: 'server', state: null, notFound: true };
       }
 
-      this.startServerSSE(authPin);
+      this.startServerSSE(slug, authPin);
       return { liveConnected: true, mode: 'server', state: activeState, info: this.serverInfo };
     } catch (_) {
       this.mode = 'local';
       this.liveConnected = false;
-      return { liveConnected: false, mode: 'local', state: localFallbackState, info: null };
+      return { liveConnected: false, mode: 'local', state: localState, notFound: !localState };
     }
   }
 
-  async connectFirebase(fbUrl, localFallbackState) {
+  async connectFirebaseTournament(fbUrl, slug, localFallback) {
     const clean = normalizeFirebaseUrl(fbUrl);
-    if (!clean) return { liveConnected: false, error: 'URL Firebase không hợp lệ (cần bắt đầu bằng https://)' };
-
+    if (!clean) return { liveConnected: false, error: 'URL Firebase không hợp lệ' };
     try {
-      const res = await fetch(`${clean}/tournament.json`, { cache: 'no-store' });
-      if (!res.ok) {
-        return { liveConnected: false, error: `Firebase trả lỗi HTTP ${res.status} — Kiểm tra lại Rules (.read/.write)` };
-      }
+      const res = await fetch(`${clean}/tournaments/${encodeURIComponent(slug)}.json`, { cache: 'no-store' });
+      if (!res.ok) return { liveConnected: false, error: `Firebase HTTP ${res.status}` };
       const fbData = await res.json();
-      let activeState = localFallbackState;
+      let activeState = localFallback;
 
       if (fbData && typeof fbData === 'object') {
         this.fbDocCache = fbData;
-        activeState = fromFirebasePayload(fbData);
-        saveLocalStore(activeState);
-      } else {
-        // Initialize empty Firebase database with current tournament state
-        const payload = toFirebasePayload(localFallbackState);
-        const putRes = await fetch(`${clean}/tournament.json`, {
+        activeState = fromFirebasePayload(fbData, slug);
+        saveLocalTournament(slug, activeState);
+      } else if (slug === DEFAULT_DEMO_SLUG || localFallback) {
+        activeState = localFallback || createSampleTournament(slug);
+        const q = this._fbAuthQuery();
+        const payload = toFirebasePayload(activeState);
+        const putRes = await fetch(`${clean}/tournaments/${encodeURIComponent(slug)}.json${q}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
-        if (!putRes.ok) {
-          return { liveConnected: false, error: `Không ghi được lên Firebase (HTTP ${putRes.status}) — Cần bật .write: true trong Rules` };
-        }
+        if (!putRes.ok) return { liveConnected: false, error: `Không ghi được lên Firebase (HTTP ${putRes.status})` };
+        await fetch(`${clean}/directory/${encodeURIComponent(slug)}.json${q}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(buildTournamentSummary(slug, activeState)),
+        });
         this.fbDocCache = payload;
+      } else {
+        return { liveConnected: true, mode: 'firebase', state: null, notFound: true };
       }
 
       this.firebaseUrl = clean;
       this.mode = 'firebase';
       this.liveConnected = true;
-      this.startFirebaseStream();
+      this.startFirebaseStream(slug);
       return { liveConnected: true, mode: 'firebase', state: activeState };
-    } catch (err) {
-      return { liveConnected: false, error: 'Không kết nối được Firebase URL (kiểm tra mạng hoặc link)' };
+    } catch (_) {
+      return { liveConnected: false, error: 'Không kết nối được Firebase URL' };
     }
   }
 
-  startFirebaseStream() {
+  startFirebaseStream(slug) {
     this.disconnect();
-    if (!this.firebaseUrl) return;
-
-    // Firebase Realtime Database REST Streaming via native EventSource (SSE)
+    if (!this.firebaseUrl || !slug) return;
     if (typeof EventSource !== 'undefined') {
       try {
-        const es = new EventSource(`${this.firebaseUrl}/tournament.json`);
-        const handleStreamEvent = (isPatch) => (ev) => {
+        const es = new EventSource(`${this.firebaseUrl}/tournaments/${encodeURIComponent(slug)}.json`);
+        const handleStream = (isPatch) => (ev) => {
           try {
             const msg = JSON.parse(ev.data);
             if (!msg || typeof msg.path !== 'string') return;
             this.fbDocCache = applyFirebasePathPatch(this.fbDocCache, msg.path, msg.data, isPatch);
-            const normalized = fromFirebasePayload(this.fbDocCache);
+            const normalized = fromFirebasePayload(this.fbDocCache, slug);
             if (normalized) {
-              saveLocalStore(normalized);
+              saveLocalTournament(slug, normalized);
               this.onRemoteState?.(normalized);
             }
           } catch (_) {}
         };
-        es.addEventListener('put', handleStreamEvent(false));
-        es.addEventListener('patch', handleStreamEvent(true));
+        es.addEventListener('put', handleStream(false));
+        es.addEventListener('patch', handleStream(true));
         es.onerror = () => {
-          // Ensure gentle polling backup if mobile network blocks long-lived SSE
-          if (!this.pollTimer) {
-            this.pollTimer = setInterval(() => this.refreshFirebaseOnce(), 3000);
-          }
+          if (!this.pollTimer) this.pollTimer = setInterval(() => this.refreshFirebaseOnce(), 3000);
         };
         this.eventSource = es;
       } catch (_) {
@@ -920,18 +1139,17 @@ export class SyncClient {
   }
 
   async refreshFirebaseOnce() {
-    if (this.mode !== 'firebase' || !this.firebaseUrl) return;
+    if (this.mode !== 'firebase' || !this.firebaseUrl || !this.slug) return;
     try {
-      const res = await fetch(`${this.firebaseUrl}/tournament.json`, { cache: 'no-store' });
+      const res = await fetch(`${this.firebaseUrl}/tournaments/${encodeURIComponent(this.slug)}.json`, { cache: 'no-store' });
       if (!res.ok) return;
       const fbData = await res.json();
       if (fbData && typeof fbData === 'object') {
-        const nextJson = JSON.stringify(fbData);
-        if (nextJson !== JSON.stringify(this.fbDocCache)) {
+        if (JSON.stringify(fbData) !== JSON.stringify(this.fbDocCache)) {
           this.fbDocCache = fbData;
-          const normalized = fromFirebasePayload(fbData);
+          const normalized = fromFirebasePayload(fbData, this.slug);
           if (normalized) {
-            saveLocalStore(normalized);
+            saveLocalTournament(this.slug, normalized);
             this.onRemoteState?.(normalized);
           }
         }
@@ -939,26 +1157,25 @@ export class SyncClient {
     } catch (_) {}
   }
 
-  startServerSSE(authPin = '') {
+  startServerSSE(slug, authPin = '') {
     this.disconnect();
     if (typeof EventSource === 'undefined') return;
     try {
-      const es = new EventSource('/api/stream');
+      const es = new EventSource(`/api/stream?slug=${encodeURIComponent(slug)}`);
       es.addEventListener('update', async (ev) => {
         try {
           const meta = JSON.parse(ev.data);
           if (meta.version && meta.version <= this.lastVersion) return;
-          const res = await fetch('/api/state', {
+          const res = await fetch(`/api/state?slug=${encodeURIComponent(slug)}`, {
             cache: 'no-store',
             headers: authPin ? { 'X-Pin': authPin } : {},
           });
           if (!res.ok) return;
           const data = await res.json();
           if (data.state) {
-            const norm = normalizeStore(data.state);
             this.lastVersion = data.version || this.lastVersion;
-            saveLocalStore(norm);
-            this.onRemoteState?.(norm);
+            saveLocalTournament(slug, data.state);
+            this.onRemoteState?.(data.state);
           }
         } catch (_) {}
       });
@@ -967,67 +1184,80 @@ export class SyncClient {
   }
 
   startSSE(authPin = '') {
-    if (this.mode === 'server') this.startServerSSE(authPin);
-    else if (this.mode === 'firebase') this.startFirebaseStream();
+    if (this.mode === 'server' && this.slug) this.startServerSSE(this.slug, authPin);
+    else if (this.mode === 'firebase' && this.slug) this.startFirebaseStream(this.slug);
   }
 
-  async verifyPin(role, pin, localState) {
+  async verifyPin(role, pin, localState, slug = this.slug) {
     const p = String(pin || '').trim();
-    if (!p) return { ok: false, error: 'Vui lòng nhập mã PIN!' };
-
-    if (this.mode === 'server' && this.liveConnected) {
-      try {
+    if (role === 'superadmin') {
+      if (this.mode === 'server' && this.liveConnected) {
         const res = await fetch('/api/auth', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ role, pin: p }),
+          body: JSON.stringify({ role: 'superadmin', pin: p, slug }),
+        });
+        const data = await res.json();
+        return res.ok && data.ok ? { ok: true } : { ok: false, error: data.error || 'Sai PIN Super Admin!' };
+      }
+      return p === String(PLATFORM_CONFIG.superAdminPin) ? { ok: true } : { ok: false, error: 'Sai PIN Super Admin!' };
+    }
+
+    if (this.mode === 'server' && this.liveConnected) {
+      try {
+        const res = await fetch(`/api/auth?slug=${encodeURIComponent(slug)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role, pin: p, slug }),
         });
         const data = await res.json();
         if (res.ok && data.ok) {
           if (role === 'admin') {
-            const stRes = await fetch('/api/state', { headers: { 'X-Pin': p }, cache: 'no-store' });
+            const stRes = await fetch(`/api/state?slug=${encodeURIComponent(slug)}`, { headers: { 'X-Pin': p }, cache: 'no-store' });
             const stData = await stRes.json();
-            if (stData.state) this.onRemoteState?.(normalizeStore(stData.state));
+            if (stData.state) this.onRemoteState?.(normalizeStore(stData.state, slug));
           }
           return { ok: true, referee: data.referee || null };
         }
-        return { ok: false, error: data.error || 'Sai mã PIN! Vui lòng kiểm tra lại.' };
+        return { ok: false, error: data.error || 'Sai mã PIN!' };
       } catch (_) {
         return { ok: false, error: 'Lỗi kết nối máy chủ' };
       }
     }
 
-    // Firebase or Offline PIN verification
     const pins = localState?.pins || { adminPin: '8888', refereePin: '1111' };
-    if (role === 'admin' && p === String(pins.adminPin)) return { ok: true, referee: null };
+    if (p === String(PLATFORM_CONFIG.superAdminPin)) return { ok: true };
+    if (role === 'admin' && p === String(pins.adminPin)) return { ok: true };
     if (role === 'referee') {
-      const refs = Array.isArray(localState?.referees) ? localState.referees : [];
-      const matched = refs.find((r) => r.active !== false && String(r.pin || '').trim() === p);
-      if (matched) {
-        return {
-          ok: true,
-          referee: { id: matched.id, name: matched.name, court: matched.court || '', phone: matched.phone || '' },
-        };
-      }
-      if (p === String(pins.refereePin) || p === String(pins.adminPin)) {
-        return { ok: true, referee: null };
-      }
+      const refMatch = (localState?.referees || []).find((r) => r.active !== false && String(r.pin || '').trim() === p);
+      if (refMatch) return { ok: true, referee: refMatch };
+      if (p === String(pins.refereePin) || p === String(pins.adminPin)) return { ok: true };
     }
-    return { ok: false, error: 'Sai mã PIN! Vui lòng kiểm tra lại.' };
+    return { ok: false, error: 'Sai mã PIN!' };
   }
 
   async pushFullState(state, pin) {
-    saveLocalStore(state);
+    const slug = state.slug || this.slug || DEFAULT_DEMO_SLUG;
+    saveLocalTournament(slug, state);
+    const summary = buildTournamentSummary(slug, state);
 
     if (this.mode === 'firebase' && this.firebaseUrl) {
       try {
+        const q = this._fbAuthQuery();
         const payload = toFirebasePayload(state);
         this.fbDocCache = payload;
-        const res = await fetch(`${this.firebaseUrl}/tournament.json`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
+        const [res] = await Promise.all([
+          fetch(`${this.firebaseUrl}/tournaments/${encodeURIComponent(slug)}.json${q}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          }),
+          fetch(`${this.firebaseUrl}/directory/${encodeURIComponent(slug)}.json${q}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(summary),
+          }),
+        ]);
         if (!res.ok) return { ok: false, error: `Lỗi ghi Firebase (HTTP ${res.status})` };
         return { ok: true };
       } catch (_) {
@@ -1037,7 +1267,7 @@ export class SyncClient {
 
     if (this.mode === 'server' && this.liveConnected) {
       try {
-        const res = await fetch('/api/state', {
+        const res = await fetch(`/api/state?slug=${encodeURIComponent(slug)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Pin': pin || '' },
           body: JSON.stringify({ state }),
@@ -1054,16 +1284,17 @@ export class SyncClient {
   }
 
   async pushMatchUpdate(tieId, matchIdx, matchState, fullStateFallback, pin) {
-    saveLocalStore(fullStateFallback);
+    const slug = fullStateFallback.slug || this.slug || DEFAULT_DEMO_SLUG;
+    saveLocalTournament(slug, fullStateFallback);
 
     if (this.mode === 'firebase' && this.firebaseUrl) {
       try {
-        // Atomic single-match write! Sân 1 & Sân 2 never overwrite each other!
+        const q = this._fbAuthQuery();
         if (this.fbDocCache?.tiesById?.[tieId]?.matches) {
           this.fbDocCache.tiesById[tieId].matches[matchIdx] = matchState;
         }
         const res = await fetch(
-          `${this.firebaseUrl}/tournament/tiesById/${encodeURIComponent(tieId)}/matches/${matchIdx}.json`,
+          `${this.firebaseUrl}/tournaments/${encodeURIComponent(slug)}/tiesById/${encodeURIComponent(tieId)}/matches/${matchIdx}.json${q}`,
           {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
@@ -1079,7 +1310,7 @@ export class SyncClient {
 
     if (this.mode === 'server' && this.liveConnected) {
       try {
-        const res = await fetch('/api/match', {
+        const res = await fetch(`/api/match?slug=${encodeURIComponent(slug)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json', 'X-Pin': pin || '' },
           body: JSON.stringify({ tieId, matchIdx, matchState }),
@@ -1096,15 +1327,15 @@ export class SyncClient {
   }
 
   async pushLineupUpdate(tie, fullStateFallback, pin) {
-    saveLocalStore(fullStateFallback);
+    const slug = fullStateFallback.slug || this.slug || DEFAULT_DEMO_SLUG;
+    saveLocalTournament(slug, fullStateFallback);
 
     if (this.mode === 'firebase' && this.firebaseUrl) {
       try {
-        if (this.fbDocCache?.tiesById) {
-          this.fbDocCache.tiesById[tie.id] = tie;
-        }
+        const q = this._fbAuthQuery();
+        if (this.fbDocCache?.tiesById) this.fbDocCache.tiesById[tie.id] = tie;
         const res = await fetch(
-          `${this.firebaseUrl}/tournament/tiesById/${encodeURIComponent(tie.id)}.json`,
+          `${this.firebaseUrl}/tournaments/${encodeURIComponent(slug)}/tiesById/${encodeURIComponent(tie.id)}.json${q}`,
           {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
@@ -1120,7 +1351,7 @@ export class SyncClient {
 
     if (this.mode === 'server' && this.liveConnected) {
       try {
-        const res = await fetch('/api/lineup', {
+        const res = await fetch(`/api/lineup?slug=${encodeURIComponent(slug)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json', 'X-Pin': pin || '' },
           body: JSON.stringify({
@@ -1140,6 +1371,46 @@ export class SyncClient {
       }
     }
 
+    return { ok: true };
+  }
+
+  async superAdminAction(targetSlug, action, extra = {}, superPin = '') {
+    if (this.mode === 'server' && this.liveConnected) {
+      const res = await fetch('/api/superadmin/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Pin': superPin },
+        body: JSON.stringify({ slug: targetSlug, action, ...extra }),
+      });
+      return res.json();
+    }
+
+    if (action === 'delete') {
+      deleteLocalTournament(targetSlug);
+      if (this.mode === 'firebase' && this.firebaseUrl) {
+        const q = this._fbAuthQuery();
+        await Promise.all([
+          fetch(`${this.firebaseUrl}/tournaments/${encodeURIComponent(targetSlug)}.json${q}`, { method: 'DELETE' }),
+          fetch(`${this.firebaseUrl}/directory/${encodeURIComponent(targetSlug)}.json${q}`, { method: 'DELETE' }),
+        ]);
+      }
+      return { ok: true };
+    }
+
+    // Load target, mutate, push back
+    let targetState = loadLocalTournament(targetSlug);
+    if (this.mode === 'firebase' && this.firebaseUrl) {
+      const r = await fetch(`${this.firebaseUrl}/tournaments/${encodeURIComponent(targetSlug)}.json`);
+      const fb = await r.json();
+      if (fb) targetState = fromFirebasePayload(fb, targetSlug);
+    }
+    if (!targetState) return { ok: false, error: 'Không tìm thấy giải' };
+
+    if (action === 'set_plan') {
+      targetState.branding = createDefaultBranding({ ...(targetState.branding || {}), plan: extra.plan || 'pro' });
+    } else if (action === 'toggle_lock') {
+      targetState.locked = !Boolean(targetState.locked);
+    }
+    await this.pushFullState(targetState, superPin);
     return { ok: true };
   }
 }
