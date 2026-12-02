@@ -66,14 +66,6 @@ export function renderPlatformHub({
   const sorted = [...directory].sort((a, b) => (b.liveCount || 0) - (a.liveCount || 0));
 
   const cardsHtml = sorted.map((item) => {
-    const plan = (item.plan || 'pro').toUpperCase();
-    const planBadge =
-      plan === 'VIP'
-        ? `<span class="badge badge-amber">VIP</span>`
-        : plan === 'PRO'
-        ? `<span class="badge badge-emerald">PRO</span>`
-        : `<span class="badge badge-muted">FREE</span>`;
-
     const links = buildTournamentLinks(item.slug, sync);
 
     return `
@@ -82,13 +74,12 @@ export function renderPlatformHub({
           <img src="${esc(item.logoUrl || DEFAULT_LOGO)}" alt="Logo" class="hub-tour-logo" />
           <div style="flex:1; min-width:0;">
             <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-              <span style="font-size:14px; font-weight:900; color:var(--text-primary);">${esc(item.tournamentName)}</span>
-              ${planBadge}
+              <span style="font-size:14.5px; font-weight:900; color:var(--text-primary);">${esc(item.tournamentName)}</span>
               ${item.liveCount ? `<span class="badge badge-danger"><i class="live-dot"></i>${item.liveCount} LIVE</span>` : ''}
               ${item.locked ? `<span class="badge badge-danger">Đã khóa</span>` : ''}
             </div>
-            <div style="font-size:11px; color:var(--text-secondary); margin-top:2px;">
-              Mã giải: <code>?giai=${esc(item.slug)}</code> • ${item.teamCount || 0} đội • ${item.tieCount || 0} cặp đấu
+            <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">
+              ${item.teamCount || 0} đội/cặp • ${item.tieCount || 0} trận đấu${item.tagline ? ` • ${esc(item.tagline)}` : ''}
             </div>
           </div>
         </div>
@@ -97,9 +88,8 @@ export function renderPlatformHub({
           <button class="btn btn-primary btn-sm" data-hub-open="${esc(item.slug)}" style="flex:1;">
             ${Icons.liveCourt(15)} Vào xem giải
           </button>
-          <button class="btn btn-secondary btn-sm" data-hub-copy="${esc(links.viewer)}">📋 Link</button>
+          <button class="btn btn-secondary btn-sm" data-hub-copy="${esc(links.viewer)}">📋 Copy link</button>
           ${superAuth.isSuperAdmin ? `
-            <button class="btn btn-secondary btn-sm" data-sa-plan="${esc(item.slug)}" data-curr-plan="${esc(item.plan || 'pro')}">Đổi gói</button>
             <button class="btn btn-secondary btn-sm" data-sa-lock="${esc(item.slug)}">${item.locked ? 'Mở khóa' : 'Khóa'}</button>
             <button class="btn btn-danger btn-sm" data-sa-del="${esc(item.slug)}">Xóa</button>
           ` : ''}
@@ -109,84 +99,43 @@ export function renderPlatformHub({
   }).join('');
 
   container.innerHTML = `
-    <!-- Commercial SaaS Hero -->
+    <!-- Clean Sports Portal Header -->
     <section class="hub-hero card">
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
-        <span class="badge badge-amber">${Icons.paddle(13)} NỀN TẢNG GIẢI ĐẤU PICKLEBALL 2.5D</span>
-        <span class="badge ${sync.liveConnected ? 'badge-emerald' : 'badge-muted'}">
-          ${sync.mode === 'firebase' ? '☁️ Firebase Cloud' : sync.mode === 'server' ? '● LAN Server' : 'Lưu cục bộ'}
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+          <img src="${DEFAULT_LOGO}" alt="Logo" style="width:46px; height:46px; border-radius:12px; object-fit:cover; border:2px solid var(--accent-tiger); flex-shrink:0;" />
+          <div style="min-width:0;">
+            <h2 style="margin:0; font-size:16.5px; font-weight:950; color:var(--accent-tiger);">${esc(PLATFORM_CONFIG.brandName)}</h2>
+            <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">${esc(PLATFORM_CONFIG.tagline)}</div>
+          </div>
+        </div>
+        <span class="badge ${sync.liveConnected ? 'badge-emerald' : 'badge-muted'}" style="flex-shrink:0;">
+          ${sync.mode === 'firebase' ? '● LIVE' : sync.mode === 'server' ? '● LIVE' : 'Offline'}
         </span>
       </div>
-      <h2 style="margin:0; font-size:19px; font-weight:950; line-height:1.25;">
-        Tạo Giải Đấu Pickleball Thương Hiệu Riêng Chỉ Trong 30 Giây
-      </h2>
-      <p style="margin:6px 0 12px; font-size:12.5px; color:var(--text-secondary); line-height:1.45;">
-        Tự đổi <b>Logo, Tên giải, Đồng xu 3D, Màu giao diện & Sân 2.5D</b>. Hỗ trợ Trọng tài chấm điểm trực tiếp trên điện thoại, Khán giả xem Live và tự động chia nhánh <b>Serie A / Serie B</b>.
-      </p>
-      <div class="form-row">
-        <button class="btn btn-primary" id="btnHubCreateTour">${Icons.paddle(16)} + Tạo Giải Mới</button>
-        <button class="btn btn-secondary" id="btnHubSuperAdmin">
-          ${Icons.admin(16)} ${superAuth.isSuperAdmin ? 'Thoát Super Admin' : 'Super Admin'}
-        </button>
-      </div>
+
       ${superAuth.isSuperAdmin ? `
-        <div style="margin-top:8px; padding:8px 10px; border-radius:10px; background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.4); display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11.5px;">
-          <span><b>Chủ nền tảng:</b> Đang bật quyền duyệt gói Pro/VIP, khóa & xóa giải.</span>
-          <button class="btn btn-secondary btn-sm" id="btnHubCloudConfig">☁️ Cloud / Auth</button>
-        </div>
-      ` : ''}
-      ${fbUser ? `
-        <div style="margin-top:6px; font-size:11px; color:var(--accent-cyan); font-weight:700;">
-          Firebase Auth: ${esc(fbUser.email)}
+        <div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:7px;">
+          <div class="form-row">
+            <button class="btn btn-primary btn-sm" id="btnHubCreateTour">${Icons.paddle(15)} + Tạo Giải Mới</button>
+            <button class="btn btn-secondary btn-sm" id="btnHubCloudConfig">${Icons.admin(15)} Cloud / Auth</button>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; font-size:11px; color:var(--accent-emerald); font-weight:700;">
+            <span>Đang đăng nhập quyền Admin hệ thống${fbUser ? ` (${esc(fbUser.email)})` : ''}</span>
+            <button class="btn btn-danger btn-sm" id="btnHubSuperAdmin" style="padding:3px 8px; font-size:10.5px;">Đăng xuất</button>
+          </div>
         </div>
       ` : ''}
     </section>
 
     <!-- Active Tournaments Directory -->
-    <div class="section-header" style="margin-top:4px;">
-      <h3 class="section-title">${Icons.trophy(18)} Danh Sách Giải Đấu (${sorted.length})</h3>
+    <div class="section-header" style="margin-top:2px;">
+      <h3 class="section-title">${Icons.trophy(18)} Các Giải Đấu (${sorted.length})</h3>
     </div>
 
     <div style="display:flex; flex-direction:column; gap:9px;">
-      ${cardsHtml || `<div class="card" style="text-align:center; color:var(--text-secondary);">Chưa có giải đấu nào. Nhấn "+ Tạo Giải Mới" để bắt đầu!</div>`}
+      ${cardsHtml || `<div class="card" style="text-align:center; color:var(--text-secondary);">Chưa có giải đấu nào.</div>`}
     </div>
-
-    <!-- Commercial Pricing Plans -->
-    <section class="card" style="margin-top:6px;">
-      <div class="section-header">
-        <h3 class="section-title" style="font-size:14px;">${Icons.admin(17)} Bảng Gói Thương Mại (White-Label)</h3>
-        <span style="font-size:11px; color:var(--text-secondary);">Zalo: ${esc(PLATFORM_CONFIG.hotlineZalo)}</span>
-      </div>
-      <div class="pricing-grid">
-        <div class="pricing-card">
-          <div class="pricing-name">FREE</div>
-          <div class="pricing-price">0đ</div>
-          <ul>
-            <li>Tối đa 8 đội</li>
-            <li>Sân 2.5D & Trọng tài</li>
-            <li>Gắn nhãn nền tảng</li>
-          </ul>
-        </div>
-        <div class="pricing-card featured">
-          <div class="pricing-name" style="color:var(--accent-gold);">PRO GIẢI ĐẤU</div>
-          <div class="pricing-price">499k<span>/giải</span></div>
-          <ul>
-            <li>Không giới hạn đội/sân</li>
-            <li>Đổi Logo, Theme & Sân 2.5D</li>
-            <li>In Nhà tài trợ & Tắt nhãn</li>
-          </ul>
-        </div>
-        <div class="pricing-card">
-          <div class="pricing-name" style="color:var(--accent-cyan);">CLB / VIP</div>
-          <div class="pricing-price">1.5tr<span>/tháng</span></div>
-          <ul>
-            <li>Tạo giải không giới hạn</li>
-            <li>Đồng bộ Real-time Cloud</li>
-            <li>Hỗ trợ kỹ thuật trực tiếp</li>
-          </ul>
-        </div>
-      </div>
-    </section>
   `;
 
   document.getElementById('btnHubCreateTour')?.addEventListener('click', onOpenCreateWizard);
@@ -269,8 +218,7 @@ export function openCreateTournamentModal({ openModal, closeModal, showToast, on
       <div style="display:flex; align-items:center; gap:12px; padding:10px; border-radius:12px; background:var(--modal-card); border:1px solid var(--border-subtle);">
         <img src="${esc(draftLogo)}" alt="Logo preview" style="width:58px; height:58px; border-radius:14px; object-fit:cover; border:2px solid var(--accent-tiger); flex-shrink:0;" />
         <div style="flex:1; min-width:0;">
-          <div style="font-size:12.5px; font-weight:800;">Logo Giải Đấu / CLB</div>
-          <div style="font-size:11px; color:var(--text-secondary); margin:2px 0 6px;">Tự động gắn lên Header, Đồng xu 3D & Cúp vô địch</div>
+          <div style="font-size:12.5px; font-weight:800; margin-bottom:6px;">Logo Giải Đấu / CLB</div>
           <label class="btn btn-secondary btn-sm" style="display:inline-flex; cursor:pointer;">
             📷 Tải ảnh Logo
             <input type="file" id="newTourLogoFile" accept="image/*" style="display:none;" />
@@ -495,15 +443,13 @@ export function renderBrandingStudioCard(store) {
   return `
     <section class="card" style="border-color:rgba(249,115,22,0.5);">
       <div class="section-header" style="margin-bottom:8px;">
-        <h3 class="section-title" style="font-size:14px;">🎨 Thương Hiệu, Logo & Giao Diện Giải</h3>
-        <span class="badge ${plan === 'FREE' ? 'badge-muted' : 'badge-amber'}">Gói ${plan}</span>
+        <h3 class="section-title" style="font-size:14px;">🎨 Logo, Tên & Giao Diện Giải</h3>
       </div>
 
       <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px; padding:9px; border-radius:11px; background:var(--bg-surface); border:1px solid var(--border-subtle);">
         <img src="${esc(logoSrc)}" alt="Logo giải" id="brandLogoPreview" style="width:54px; height:54px; border-radius:12px; object-fit:cover; border:2px solid var(--accent-tiger); flex-shrink:0;" />
         <div style="flex:1; min-width:0;">
-          <div style="font-size:12px; font-weight:800;">Logo chính thức của giải</div>
-          <div style="font-size:10.5px; color:var(--text-secondary); margin:2px 0 6px;">Đổi cùng lúc Header, Đồng xu 3D & Cúp Vô Địch</div>
+          <div style="font-size:12px; font-weight:800; margin-bottom:6px;">Logo giải đấu</div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <label class="btn btn-primary btn-sm" style="cursor:pointer;">
               📷 Đổi Logo

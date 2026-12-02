@@ -603,9 +603,9 @@ function renderHeader() {
     btnRoleAuth.classList.remove('role-admin', 'role-referee');
     if (superAuth.isSuperAdmin) {
       btnRoleAuth.classList.add('role-admin');
-      btnRoleAuth.innerHTML = `${Icons.admin(15)}<span class="lbl">Super</span>`;
+      btnRoleAuth.innerHTML = `${Icons.admin(15)}<span class="lbl">Admin</span>`;
     } else {
-      btnRoleAuth.innerHTML = `${Icons.paddle(15)}<span class="lbl">Tạo giải</span>`;
+      btnRoleAuth.innerHTML = `${Icons.key(15)}<span class="lbl">Admin</span>`;
     }
     btnSound.classList.add('hidden');
     return;
@@ -3913,10 +3913,6 @@ function openCreateTieModal() {
 function openTeamEditorModal(existingTeam) {
   const isNew = !existingTeam;
   const activeCat = getActiveCategory();
-  if (isNew && (store.branding?.plan || 'pro') === 'free' && store.teams.length >= 8) {
-    showToast('Gói FREE tối đa 8 đội/VĐV — Nâng cấp PRO để thêm không giới hạn!');
-    return;
-  }
 
   const catType = existingTeam
     ? (getCategoriesList().find((c) => c.id === existingTeam.categoryId)?.type || activeCat.type)
@@ -4162,21 +4158,18 @@ async function openTournamentBySlug(slug, pushUrl = true) {
 function openSuperAdminPinModal() {
   openModal(`
     <div class="modal-header">
-      <h3>${Icons.admin(18)} Đăng Nhập Super Admin (Chủ Nền Tảng)</h3>
+      <h3>${Icons.admin(18)} Đăng Nhập Admin Hệ Thống</h3>
       <button class="close-modal-btn" data-close-modal>✕</button>
     </div>
     <p style="margin:0; font-size:12.5px; color:var(--text-secondary);">
-      Dành cho chủ sở hữu nền tảng để bật gói <b>PRO / VIP</b>, khóa/mở hoặc xóa các giải đấu của khách hàng.
+      Đăng nhập quyền Admin để tạo giải đấu mới, tùy chỉnh thương hiệu và quản lý toàn bộ giải.
     </p>
     <div class="form-group">
-      <label class="form-label">Mã PIN Super Admin</label>
+      <label class="form-label">Mã PIN Admin hệ thống</label>
       <input id="inputSuperPin" type="password" inputmode="numeric" maxlength="10" class="form-input pin-input" placeholder="••••••" autofocus />
     </div>
     <div id="superPinErr"></div>
-    <button class="btn btn-primary" id="btnConfirmSuperPin">Mở quyền Super Admin</button>
-    <div style="font-size:11px; color:var(--text-muted); text-align:center;">
-      Mặc định: <b>${esc(PLATFORM_CONFIG.superAdminPin)}</b> (đổi trong <code>js/config.js</code>)
-    </div>
+    <button class="btn btn-primary" id="btnConfirmSuperPin">Đăng nhập Admin</button>
   `);
 
   const inp = document.getElementById('inputSuperPin');
@@ -4292,14 +4285,6 @@ function render() {
   else if (activeTab === 'standings') renderStandingsView();
   else if (activeTab === 'teams') renderTeamsView();
   else if (activeTab === 'rules') renderRulesView();
-
-  // Platform watermark for Free plan tenants (hidden on Pro/VIP white-label!)
-  if ((store.branding?.plan || 'pro') === 'free' && auth.role === 'viewer') {
-    const wm = document.createElement('div');
-    wm.className = 'platform-watermark';
-    wm.innerHTML = `Vận hành bởi <b>${esc(PLATFORM_CONFIG.brandName)}</b> • Nâng cấp PRO để ẩn nhãn & tùy biến thương hiệu`;
-    mainEl.appendChild(wm);
-  }
 }
 
 // Header Event Bindings
@@ -4327,14 +4312,9 @@ btnSound.addEventListener('click', () => {
 btnRoleAuth.addEventListener('click', () => {
   if (viewMode === 'hub') {
     if (superAuth.isSuperAdmin) {
-      openCloudAndAuthModal({
-        openModal,
-        closeModal,
-        showToast,
-        onConnected: () => openPlatformHubView(false),
-      });
-    } else {
       triggerCreateTournamentWizard();
+    } else {
+      openSuperAdminPinModal();
     }
     return;
   }

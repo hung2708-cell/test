@@ -1,20 +1,16 @@
 /**
- * Cấu hình Nền Tảng Thương Mại Đa Giải Đấu (White-Label SaaS)
- *
- * 1. Tùy chỉnh thông tin thương hiệu nền tảng của BẠN ở PLATFORM_CONFIG.
- * 2. Dán link Firebase Realtime Database (và tùy chọn Web API Key nếu bật đăng nhập Email/Password Firebase Auth).
+ * Cấu hình Hệ thống Giải đấu Pickleball 1986 (https://pickleball1986.click)
  */
 
 export const PLATFORM_CONFIG = {
-  brandName: 'PICKPRO TOURNAMENT',
-  tagline: 'Nền tảng Quản lý Giải đấu & Trọng tài Pickleball 2.5D',
-  hotlineZalo: '09xx.xxx.xxx',
-  superAdminPin: '999999', // Chủ nền tảng dùng để bật gói Pro/VIP & quản lý tất cả giải
+  brandName: 'PICKLEBALL 1986',
+  tagline: 'Hệ thống Giải đấu & Trọng tài Pickleball 2.5D',
+  siteUrl: 'https://pickleball1986.click',
+  superAdminPin: '999999', // Quyền Admin tổng để tạo, khóa & quản lý tất cả các giải
 };
 
-// Link Firebase Realtime Database (VD: "https://pickpro-vn-default-rtdb.asia-southeast1.firebasedatabase.app")
+// Link Firebase Realtime Database (VD: "https://pickleball1986-default-rtdb.asia-southeast1.firebasedatabase.app")
 export const FIREBASE_DB_URL = "";
 
-// Tùy chọn cho chế độ bảo mật thương mại nâng cao (Firebase Auth Email/Password REST API)
-// Lấy tại: Firebase Console -> Project Settings -> General -> Web API Key
+// Tùy chọn Firebase Web API Key nếu bật đăng nhập Email/Password
 export const FIREBASE_API_KEY = "";

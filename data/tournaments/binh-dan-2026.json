@@ -435,6 +435,9 @@
     {
       "id": "tie_a1",
       "stage": "group",
+      "formatType": "TEAM",
+      "categoryId": null,
+      "bestOf": 4,
       "series": null,
       "bracketKey": null,
       "roundLabel": "Bảng A • Lượt cuối",
@@ -573,7 +576,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -624,7 +627,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -675,7 +678,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -815,11 +818,14 @@
         }
       ],
       "teamForfeitBy": null,
-      "createdAt": "2026-12-02T01:11:40.081Z"
+      "createdAt": "2026-12-02T01:44:21.848Z"
     },
     {
       "id": "tie_a2",
       "stage": "group",
+      "formatType": "TEAM",
+      "categoryId": null,
+      "bestOf": 4,
       "series": null,
       "bracketKey": null,
       "roundLabel": "Bảng A • Lượt 1",
@@ -958,7 +964,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -1009,7 +1015,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -1060,7 +1066,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -1111,7 +1117,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -1199,11 +1205,14 @@
         }
       ],
       "teamForfeitBy": null,
-      "createdAt": "2026-12-02T01:11:40.081Z"
+      "createdAt": "2026-12-02T01:44:21.848Z"
     },
     {
       "id": "tie_a3",
       "stage": "group",
+      "formatType": "TEAM",
+      "categoryId": null,
+      "bestOf": 4,
       "series": null,
       "bracketKey": null,
       "roundLabel": "Bảng A • Lượt 2",
@@ -1342,7 +1351,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -1393,7 +1402,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -1444,7 +1453,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -1495,7 +1504,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -1583,11 +1592,14 @@
         }
       ],
       "teamForfeitBy": null,
-      "createdAt": "2026-12-02T01:11:40.081Z"
+      "createdAt": "2026-12-02T01:44:21.848Z"
     },
     {
       "id": "tie_a4",
       "stage": "group",
+      "formatType": "TEAM",
+      "categoryId": null,
+      "bestOf": 4,
       "series": null,
       "bracketKey": null,
       "roundLabel": "Bảng A • Lượt 3",
@@ -1726,7 +1738,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -1777,7 +1789,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -1828,7 +1840,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -1879,7 +1891,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -1967,11 +1979,14 @@
         }
       ],
       "teamForfeitBy": null,
-      "createdAt": "2026-12-02T01:11:40.081Z"
+      "createdAt": "2026-12-02T01:44:21.848Z"
     },
     {
       "id": "tie_a5",
       "stage": "group",
+      "formatType": "TEAM",
+      "categoryId": null,
+      "bestOf": 4,
       "series": null,
       "bracketKey": null,
       "roundLabel": "Bảng A • Lượt 4",
@@ -2110,7 +2125,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -2161,7 +2176,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -2212,7 +2227,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -2263,7 +2278,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -2351,11 +2366,14 @@
         }
       ],
       "teamForfeitBy": null,
-      "createdAt": "2026-12-02T01:11:40.081Z"
+      "createdAt": "2026-12-02T01:44:21.848Z"
     },
     {
       "id": "tie_a6",
       "stage": "group",
+      "formatType": "TEAM",
+      "categoryId": null,
+      "bestOf": 4,
       "series": null,
       "bracketKey": null,
       "roundLabel": "Bảng A • Lượt 5",
@@ -2494,7 +2512,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -2545,7 +2563,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -2596,7 +2614,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -2647,7 +2665,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -2735,11 +2753,14 @@
         }
       ],
       "teamForfeitBy": null,
-      "createdAt": "2026-12-02T01:11:40.081Z"
+      "createdAt": "2026-12-02T01:44:21.848Z"
     },
     {
       "id": "tie_b1",
       "stage": "group",
+      "formatType": "TEAM",
+      "categoryId": null,
+      "bestOf": 4,
       "series": null,
       "bracketKey": null,
       "roundLabel": "Bảng B • Lượt 1",
@@ -2878,7 +2899,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -2929,7 +2950,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -2980,7 +3001,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -3031,7 +3052,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -3119,11 +3140,14 @@
         }
       ],
       "teamForfeitBy": null,
-      "createdAt": "2026-12-02T01:11:40.081Z"
+      "createdAt": "2026-12-02T01:44:21.848Z"
     },
     {
       "id": "tie_b2",
       "stage": "group",
+      "formatType": "TEAM",
+      "categoryId": null,
+      "bestOf": 4,
       "series": null,
       "bracketKey": null,
       "roundLabel": "Bảng B • Lượt 2",
@@ -3262,7 +3286,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -3313,7 +3337,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -3364,7 +3388,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -3415,7 +3439,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -3503,11 +3527,14 @@
         }
       ],
       "teamForfeitBy": null,
-      "createdAt": "2026-12-02T01:11:40.081Z"
+      "createdAt": "2026-12-02T01:44:21.848Z"
     },
     {
       "id": "tie_b3",
       "stage": "group",
+      "formatType": "TEAM",
+      "categoryId": null,
+      "bestOf": 4,
       "series": null,
       "bracketKey": null,
       "roundLabel": "Bảng B • Lượt 3",
@@ -3646,7 +3673,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -3697,7 +3724,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -3748,7 +3775,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -3799,7 +3826,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -3887,11 +3914,14 @@
         }
       ],
       "teamForfeitBy": null,
-      "createdAt": "2026-12-02T01:11:40.081Z"
+      "createdAt": "2026-12-02T01:44:21.848Z"
     },
     {
       "id": "tie_b4",
       "stage": "group",
+      "formatType": "TEAM",
+      "categoryId": null,
+      "bestOf": 4,
       "series": null,
       "bracketKey": null,
       "roundLabel": "Bảng B • Lượt 4",
@@ -4030,7 +4060,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -4081,7 +4111,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -4132,7 +4162,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -4183,7 +4213,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -4271,11 +4301,14 @@
         }
       ],
       "teamForfeitBy": null,
-      "createdAt": "2026-12-02T01:11:40.081Z"
+      "createdAt": "2026-12-02T01:44:21.848Z"
     },
     {
       "id": "tie_b5",
       "stage": "group",
+      "formatType": "TEAM",
+      "categoryId": null,
+      "bestOf": 4,
       "series": null,
       "bracketKey": null,
       "roundLabel": "Bảng B • Lượt 5",
@@ -4414,7 +4447,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -4465,7 +4498,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -4516,7 +4549,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -4567,7 +4600,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -4655,11 +4688,14 @@
         }
       ],
       "teamForfeitBy": null,
-      "createdAt": "2026-12-02T01:11:40.081Z"
+      "createdAt": "2026-12-02T01:44:21.848Z"
     },
     {
       "id": "tie_b6",
       "stage": "group",
+      "formatType": "TEAM",
+      "categoryId": null,
+      "bestOf": 4,
       "series": null,
       "bracketKey": null,
       "roundLabel": "Bảng B • Lượt 6",
@@ -4798,7 +4834,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -4849,7 +4885,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -4900,7 +4936,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -4951,7 +4987,7 @@
           ],
           "history": [],
           "startedAt": null,
-          "finishedAt": "2026-12-02T01:11:40.081Z"
+          "finishedAt": "2026-12-02T01:44:21.848Z"
         },
         {
           "stage": "group",
@@ -5039,10 +5075,10 @@
         }
       ],
       "teamForfeitBy": null,
-      "createdAt": "2026-12-02T01:11:40.081Z"
+      "createdAt": "2026-12-02T01:44:21.848Z"
     }
   ],
   "drawOrder": {},
   "_version": 1,
-  "_updatedAt": "2026-12-02T08:11:40"
+  "_updatedAt": "2026-12-02T08:44:21"
 }
