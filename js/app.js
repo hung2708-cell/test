@@ -36,7 +36,7 @@ import {
 import {
   PLATFORM_CONFIG,
   FIREBASE_DB_URL,
-} from './config.js';
+} from './config.js?v=20261202-v11';
 import {
   renderPlatformHub,
   openCreateTournamentModal,
@@ -46,12 +46,12 @@ import {
   bindCategoriesManagerEvents,
   openCloudAndAuthModal,
   buildTournamentLinks,
-} from './portal.js';
+} from './portal.js?v=20261202-v11';
 import {
   downloadAthleteTemplateExcel,
   parseAthleteExcelFile,
   exportTournamentExcel,
-} from './excel.js';
+} from './excel.js?v=20261202-v11';
 import {
   DEFAULT_DEMO_SLUG,
   getSlugFromUrl,
@@ -71,7 +71,7 @@ import {
   SyncClient,
   getConfiguredFirebaseUrl,
   saveCustomFirebaseUrl,
-} from './store.js';
+} from './store.js?v=20261202-v11';
 
 // ==================== GLOBAL APP STATE ====================
 let currentSlug = getSlugFromUrl(); // '' -> Platform SaaS Hub; '<slug>' -> Tenant Tournament

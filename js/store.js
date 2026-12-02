@@ -7,7 +7,7 @@
  */
 
 import { createInitialMatchState, MATCH_SLOTS, getCategoryTemplate, getSwitchScoreForTarget } from './rules.js';
-import { FIREBASE_DB_URL, FIREBASE_API_KEY, PLATFORM_CONFIG } from './config.js';
+import { FIREBASE_DB_URL, FIREBASE_API_KEY, PLATFORM_CONFIG } from './config.js?v=20261202-v11';
 import { createDefaultBranding, slugifyVietnamese } from './branding.js';
 
 const DIR_KEY = 'pickpro_directory_v1';

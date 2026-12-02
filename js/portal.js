@@ -2,7 +2,7 @@
  * Multi-Tenant Commercial SaaS Hub, Super Admin Portal & White-Label Branding Studio
  */
 
-import { PLATFORM_CONFIG } from './config.js';
+import { PLATFORM_CONFIG } from './config.js?v=20261202-v11';
 import {
   THEME_PRESETS,
   COURT_PRESETS,
@@ -23,7 +23,7 @@ import {
   loadFirebaseAuth,
   saveFirebaseAuth,
   firebaseAuthRequest,
-} from './store.js';
+} from './store.js?v=20261202-v11';
 import { PICKLEBALL_CATEGORIES } from './rules.js';
 
 function esc(str) {
@@ -110,9 +110,16 @@ export function renderPlatformHub({
           </div>
         </div>
         <span class="badge ${sync.liveConnected ? 'badge-emerald' : 'badge-muted'}" style="flex-shrink:0;">
-          ${sync.mode === 'firebase' ? '● LIVE' : sync.mode === 'server' ? '● LIVE' : 'Offline'}
+          ${sync.mode === 'firebase' ? '☁️ CLOUD LIVE' : sync.mode === 'server' ? '● LAN LIVE' : 'Offline'}
         </span>
       </div>
+
+      ${!sync.liveConnected && sync.lastError ? `
+        <div class="validation-box error" style="margin-top:9px; font-size:11.5px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <span>⚠️ ${esc(sync.lastError)}</span>
+          ${superAuth.isSuperAdmin ? `<button class="btn btn-secondary btn-sm" id="btnHubFixCloudErr" style="padding:3px 9px; font-size:11px;">🔧 Kiểm tra Cloud</button>` : ''}
+        </div>
+      ` : ''}
 
       ${superAuth.isSuperAdmin ? `
         <div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:7px;">
@@ -144,6 +151,7 @@ export function renderPlatformHub({
     else onOpenSuperLogin();
   });
   document.getElementById('btnHubCloudConfig')?.addEventListener('click', onOpenCloudConfig);
+  document.getElementById('btnHubFixCloudErr')?.addEventListener('click', onOpenCloudConfig);
 
   container.querySelectorAll('[data-hub-open]').forEach((b) => {
     b.addEventListener('click', () => onOpenTournament(b.dataset.hubOpen));
