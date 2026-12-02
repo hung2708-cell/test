@@ -12,5 +12,19 @@
     "liveCount": 1,
     "ownerEmail": "",
     "updatedAt": "2026-12-02T08:11:40"
+  },
+  "doanh-nhan-2026": {
+    "slug": "doanh-nhan-2026",
+    "tournamentName": "Doanh nhân 2026",
+    "tagline": "Chuẩn Luật QĐ 494/QĐ-TDTTVN",
+    "logoUrl": "./assets/logo.jpg",
+    "themeId": "daylight-clean",
+    "plan": "pro",
+    "locked": false,
+    "teamCount": 0,
+    "tieCount": 0,
+    "liveCount": 0,
+    "ownerEmail": "",
+    "updatedAt": "2026-12-02T08:15:06"
   }
 }

@@ -1,0 +1,49 @@
+{
+  "slug": "doanh-nhan-2026",
+  "tournamentName": "Doanh nhân 2026",
+  "ballInfo": "Bóng thi đấu BTC công bố",
+  "branding": {
+    "logoUrl": "./assets/logo.jpg",
+    "tagline": "Chuẩn Luật QĐ 494/QĐ-TDTTVN",
+    "themeId": "daylight-clean",
+    "customAccent": "",
+    "courtPresetId": "emerald-ppa",
+    "sponsorText": "Doanh nhân 2026",
+    "sponsors": [],
+    "plan": "pro"
+  },
+  "locked": false,
+  "ownerUid": "",
+  "ownerEmail": "",
+  "pins": {
+    "adminPin": "8888",
+    "refereePin": "1111"
+  },
+  "groups": [
+    "A",
+    "B"
+  ],
+  "courts": [
+    "Sân 1",
+    "Sân 2",
+    "Sân 3",
+    "Sân 4"
+  ],
+  "teams": [],
+  "ties": [],
+  "drawOrder": {},
+  "_version": 2,
+  "_updatedAt": "2026-12-02T08:15:06",
+  "tournamentInfo": {
+    "subtitle": "Chuẩn Luật QĐ 494/QĐ-TDTTVN",
+    "dateText": "",
+    "location": "",
+    "organizer": "",
+    "contact": "",
+    "description": "",
+    "logoUrl": "./assets/logo.jpg",
+    "bannerUrl": "",
+    "gallery": []
+  },
+  "referees": []
+}

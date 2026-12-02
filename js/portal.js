@@ -15,6 +15,7 @@ import { Icons } from './icons.js';
 import {
   createSampleTournament,
   createEmptyStore,
+  createCategory,
   getConfiguredFirebaseUrl,
   getConfiguredFirebaseApiKey,
   saveCustomFirebaseUrl,
@@ -23,6 +24,7 @@ import {
   saveFirebaseAuth,
   firebaseAuthRequest,
 } from './store.js';
+import { PICKLEBALL_CATEGORIES } from './rules.js';
 
 function esc(str) {
   return String(str ?? '')
@@ -229,8 +231,21 @@ export function openCreateTournamentModal({ openModal, closeModal, showToast, on
   let draftAdminPin = '8888';
   let draftRefPin = '1111';
   let draftSeedMode = 'empty'; // 'empty' | 'sample'
+  let draftSelectedCats = ['MD', 'WD', 'XD', 'MS', 'WS'];
+  let draftTargetScore = 11;
+  let draftScoringType = 'sideout';
+  let draftBestOf = 1;
 
   const draw = () => {
+    const catChipsHtml = PICKLEBALL_CATEGORIES.map((c) => {
+      const checked = draftSelectedCats.includes(c.id);
+      return `
+        <button type="button" class="swatch-btn ${checked ? 'active' : ''}" data-toggle-cat="${c.id}">
+          <span style="font-weight:900; color:${checked ? 'var(--accent-gold)' : 'var(--text-muted)'};">${checked ? '✓' : '+'}</span>
+          <span>${esc(c.shortLabel)}</span>
+        </button>
+      `;
+    }).join('');
     const themeSwatches = Object.values(THEME_PRESETS).map((t) => `
       <button type="button" class="swatch-btn ${draftTheme === t.id ? 'active' : ''}" data-pick-theme="${t.id}">
         <span class="swatch-dot" style="background:${t.accent}; border-color:${t.gold};"></span>
@@ -301,10 +316,35 @@ export function openCreateTournamentModal({ openModal, closeModal, showToast, on
       </div>
 
       <div class="form-group">
+        <label class="form-label">Chọn các Nội dung Pickleball tổ chức trong giải</label>
+        <div class="swatch-grid">${catChipsHtml}</div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Điểm chạm & Thể thức</label>
+          <select id="newTourTarget" class="form-select">
+            <option value="11" ${draftTargetScore === 11 ? 'selected' : ''}>11 điểm (Đổi sân 6đ)</option>
+            <option value="15" ${draftTargetScore === 15 ? 'selected' : ''}>15 điểm (Đổi sân 8đ)</option>
+            <option value="21" ${draftTargetScore === 21 ? 'selected' : ''}>21 điểm (Đổi sân 11đ)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Cách tính điểm & Số ván</label>
+          <select id="newTourScoring" class="form-select">
+            <option value="sideout_1" ${draftScoringType === 'sideout' && draftBestOf === 1 ? 'selected' : ''}>Side-Out • 1 ván</option>
+            <option value="sideout_3" ${draftScoringType === 'sideout' && draftBestOf === 3 ? 'selected' : ''}>Side-Out • Bo3 (3 thắng 2)</option>
+            <option value="rally_1" ${draftScoringType === 'rally' && draftBestOf === 1 ? 'selected' : ''}>Rally (Ăn điểm TT) • 1 ván</option>
+            <option value="rally_3" ${draftScoringType === 'rally' && draftBestOf === 3 ? 'selected' : ''}>Rally • Bo3 (3 thắng 2)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
         <label class="form-label">Dữ liệu khởi tạo</label>
         <select id="newTourSeed" class="form-select">
-          <option value="empty" ${draftSeedMode === 'empty' ? 'selected' : ''}>Giải mới trống (Tự nhập đội & VĐV)</option>
-          <option value="sample" ${draftSeedMode === 'sample' ? 'selected' : ''}>Nạp sẵn 8 đội mẫu (Test nhanh Serie A/B)</option>
+          <option value="empty" ${draftSeedMode === 'empty' ? 'selected' : ''}>Giải mới theo các nội dung đã chọn</option>
+          <option value="sample" ${draftSeedMode === 'sample' ? 'selected' : ''}>Nạp sẵn 8 đội mẫu Đồng đội (Test nhanh Serie A/B)</option>
         </select>
       </div>
 
@@ -318,7 +358,29 @@ export function openCreateTournamentModal({ openModal, closeModal, showToast, on
       draftRefPin = document.getElementById('newTourRefPin').value.trim() || '1111';
       draftAdminPin = document.getElementById('newTourAdminPin').value.trim() || '8888';
       draftSeedMode = document.getElementById('newTourSeed').value;
+      draftTargetScore = Number(document.getElementById('newTourTarget').value) || 11;
+      const scVal = (document.getElementById('newTourScoring').value || 'sideout_1').split('_');
+      draftScoringType = scVal[0] || 'sideout';
+      draftBestOf = Number(scVal[1]) || 1;
     };
+
+    document.querySelectorAll('[data-toggle-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        syncInputs();
+        const code = btn.dataset.toggleCat;
+        if (draftSelectedCats.includes(code)) {
+          if (draftSelectedCats.length > 1) {
+            draftSelectedCats = draftSelectedCats.filter((x) => x !== code);
+          } else {
+            showToast('Cần chọn ít nhất 1 nội dung thi đấu!');
+            return;
+          }
+        } else {
+          draftSelectedCats.push(code);
+        }
+        draw();
+      });
+    });
 
     document.getElementById('newTourName')?.addEventListener('input', (e) => {
       draftName = e.target.value;
@@ -381,6 +443,16 @@ export function openCreateTournamentModal({ openModal, closeModal, showToast, on
       };
 
       let newState;
+      const builtCats = draftSelectedCats.map((code) =>
+        createCategory({
+          id: `cat_${code.toLowerCase()}`,
+          type: code,
+          targetScore: code === 'TEAM' ? 15 : draftTargetScore,
+          scoringType: code === 'TEAM' ? 'sideout' : draftScoringType,
+          bestOf: code === 'TEAM' ? 4 : draftBestOf,
+        })
+      );
+
       if (draftSeedMode === 'sample') {
         newState = createSampleTournament(slug);
         newState.tournamentName = draftName;
@@ -393,6 +465,7 @@ export function openCreateTournamentModal({ openModal, closeModal, showToast, on
           slug,
           tournamentName: draftName,
           branding,
+          categories: builtCats,
           adminPin: draftAdminPin,
           refereePin: draftRefPin,
           ownerUid: fbUser?.uid || '',
@@ -625,4 +698,106 @@ export function openCloudAndAuthModal({ openModal, closeModal, showToast, onConn
 
   document.getElementById('btnFbSignIn')?.addEventListener('click', () => doFbAuth('signin'));
   document.getElementById('btnFbSignUp')?.addEventListener('click', () => doFbAuth('signup'));
+}
+
+/**
+ * Pickleball Categories / Events Manager Card (embedded inside Admin Dashboard)
+ * Supports adding/removing: Đôi Nam, Đôi Nữ, Đôi Nam Nữ, Đơn Nam, Đơn Nữ, Đồng đội + Trình độ (4.5, 5.5, Open...)
+ */
+export function renderCategoriesManagerCard(store) {
+  const cats = store.categories || [];
+  const rowsHtml = cats.map((c) => {
+    const teamCount = (store.teams || []).filter((t) => t.categoryId === c.id).length;
+    const ruleStr = c.type === 'TEAM'
+      ? '4 trận đôi 15đ + Đơn QĐ 21đ'
+      : `${c.targetScore}đ (${c.scoringType === 'rally' ? 'Rally' : 'Side-Out'}) • ${c.bestOf === 3 ? 'Bo3' : '1 ván'}`;
+    return `
+      <div class="event-row" style="align-items:center; gap:8px;">
+        <div style="min-width:0; flex:1;">
+          <div style="font-weight:900; font-size:12.5px;">${esc(c.name)}</div>
+          <div style="font-size:10.5px; color:var(--text-secondary);">${esc(ruleStr)} • ${teamCount} ${c.mode === 'singles' ? 'VĐV' : c.mode === 'doubles' ? 'cặp' : 'đội'}</div>
+        </div>
+        ${cats.length > 1 ? `<button class="btn btn-danger btn-sm" data-del-cat="${esc(c.id)}" title="Xóa nội dung">🗑️</button>` : ''}
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <section class="card" style="border-color:rgba(16,185,129,0.42);">
+      <div class="section-header" style="margin-bottom:6px;">
+        <h3 class="section-title" style="font-size:14px;">${Icons.paddle(16)} Các Nội Dung Thi Đấu Pickleball (${cats.length})</h3>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:5px; margin-bottom:10px;">
+        ${rowsHtml}
+      </div>
+
+      <div style="padding-top:8px; border-top:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:6px;">
+        <div style="font-size:11.5px; font-weight:800; color:var(--accent-emerald);">+ Thêm nội dung mới (Đôi Nam, Đôi Nữ, Nam Nữ, Đơn Nam, Đơn Nữ, Đồng đội)</div>
+        <div class="form-row">
+          <select id="addCatType" class="form-select" style="font-size:12.5px; padding:7px 9px;">
+            ${PICKLEBALL_CATEGORIES.map((c) => `<option value="${c.id}">${esc(c.label)}</option>`).join('')}
+          </select>
+          <input id="addCatLevel" class="form-input" style="font-size:12.5px; padding:7px 9px;" placeholder="Trình / Hạng (VD: 5.5, Open, 45+)" />
+        </div>
+        <div class="form-row">
+          <select id="addCatPoints" class="form-select" style="font-size:12px; padding:7px 9px;">
+            <option value="11">11 điểm (Đổi sân 6đ)</option>
+            <option value="15">15 điểm (Đổi sân 8đ)</option>
+            <option value="21">21 điểm (Đổi sân 11đ)</option>
+          </select>
+          <select id="addCatScoring" class="form-select" style="font-size:12px; padding:7px 9px;">
+            <option value="sideout_1">Side-Out • 1 ván</option>
+            <option value="sideout_3">Side-Out • Bo3 (3 thắng 2)</option>
+            <option value="rally_1">Rally (Ăn điểm TT) • 1 ván</option>
+            <option value="rally_3">Rally • Bo3 (3 thắng 2)</option>
+          </select>
+        </div>
+        <button class="btn btn-emerald btn-sm" id="btnAddCategoryNow">+ Thêm nội dung vào giải</button>
+      </div>
+    </section>
+  `;
+}
+
+export function bindCategoriesManagerEvents({ store, onSave, openConfirmModal, showToast, rerender }) {
+  document.getElementById('btnAddCategoryNow')?.addEventListener('click', async () => {
+    const type = document.getElementById('addCatType').value;
+    const level = document.getElementById('addCatLevel').value.trim();
+    const pts = Number(document.getElementById('addCatPoints').value) || 11;
+    const scParts = (document.getElementById('addCatScoring').value || 'sideout_1').split('_');
+    const scoringType = scParts[0] || 'sideout';
+    const bestOf = Number(scParts[1]) || 1;
+
+    const newCat = createCategory({
+      type,
+      level,
+      targetScore: type === 'TEAM' ? 15 : pts,
+      scoringType: type === 'TEAM' ? 'sideout' : scoringType,
+      bestOf: type === 'TEAM' ? 4 : bestOf,
+    });
+
+    store.categories = store.categories || [];
+    store.categories.push(newCat);
+    await onSave(`Đã thêm nội dung "${newCat.name}"!`);
+    rerender();
+  });
+
+  document.querySelectorAll('[data-del-cat]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const catId = btn.dataset.delCat;
+      const catObj = (store.categories || []).find((c) => c.id === catId);
+      if (!catObj) return;
+      openConfirmModal({
+        title: 'Xóa nội dung thi đấu',
+        message: `Xóa nội dung "${catObj.name}"? Các đội và cặp đấu thuộc nội dung này cũng sẽ được ẩn khỏi danh sách.`,
+        confirmLabel: 'Xóa nội dung',
+        danger: true,
+        onConfirm: async () => {
+          store.categories = store.categories.filter((c) => c.id !== catId);
+          await onSave(`Đã xóa nội dung "${catObj.name}"`);
+          rerender();
+        },
+      });
+    });
+  });
 }

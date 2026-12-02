@@ -1,7 +1,107 @@
 /**
- * Pickleball Rules Engine — Giải Bính Dần Pickleball
- * Áp dụng Luật Pickleball QĐ 494/QĐ-TDTTVN (26/5/2025) & Điều lệ Giải Bính Dần.
+ * Pickleball Rules Engine — Full Commercial Multi-Category Edition
+ * Áp dụng Luật Pickleball chuẩn QĐ 494/QĐ-TDTTVN (26/5/2025) & USAP:
+ * - Đồng đội (TEAM): 4 trận đôi (Đôi Nữ, Đôi Nam, Nam Nữ 1, Nam Nữ 2) + Đơn QĐ 21đ Rally
+ * - Đôi Nam (MD), Đôi Nữ (WD), Đôi Nam Nữ (XD): Side-Out (0-0-2) hoặc Rally, 11/15/21đ, Bo1/Bo3
+ * - Đơn Nam (MS), Đơn Nữ (WS): Side-Out (0-0) hoặc Rally, ô Chẵn (Phải) / Lẻ (Trái), 11/15/21đ, Bo1/Bo3
  */
+
+export const PICKLEBALL_CATEGORIES = [
+  {
+    id: 'MD',
+    label: 'Đôi Nam',
+    shortLabel: 'Đôi Nam',
+    mode: 'doubles',
+    formatType: 'MD',
+    genderRule: ['M', 'M'],
+    playersPerEntry: 2,
+    defaultTarget: 11,
+    defaultSwitch: 6,
+    defaultScoring: 'sideout',
+    defaultBestOf: 1,
+    defaultWinByTwo: true,
+    defaultMaxScore: 15,
+  },
+  {
+    id: 'WD',
+    label: 'Đôi Nữ',
+    shortLabel: 'Đôi Nữ',
+    mode: 'doubles',
+    formatType: 'WD',
+    genderRule: ['F', 'F'],
+    playersPerEntry: 2,
+    defaultTarget: 11,
+    defaultSwitch: 6,
+    defaultScoring: 'sideout',
+    defaultBestOf: 1,
+    defaultWinByTwo: true,
+    defaultMaxScore: 15,
+  },
+  {
+    id: 'XD',
+    label: 'Đôi Nam Nữ',
+    shortLabel: 'Nam Nữ',
+    mode: 'doubles',
+    formatType: 'XD',
+    genderRule: ['M', 'F'],
+    playersPerEntry: 2,
+    defaultTarget: 11,
+    defaultSwitch: 6,
+    defaultScoring: 'sideout',
+    defaultBestOf: 1,
+    defaultWinByTwo: true,
+    defaultMaxScore: 15,
+  },
+  {
+    id: 'MS',
+    label: 'Đơn Nam',
+    shortLabel: 'Đơn Nam',
+    mode: 'singles',
+    formatType: 'MS',
+    genderRule: ['M'],
+    playersPerEntry: 1,
+    defaultTarget: 11,
+    defaultSwitch: 6,
+    defaultScoring: 'sideout',
+    defaultBestOf: 1,
+    defaultWinByTwo: true,
+    defaultMaxScore: 15,
+  },
+  {
+    id: 'WS',
+    label: 'Đơn Nữ',
+    shortLabel: 'Đơn Nữ',
+    mode: 'singles',
+    formatType: 'WS',
+    genderRule: ['F'],
+    playersPerEntry: 1,
+    defaultTarget: 11,
+    defaultSwitch: 6,
+    defaultScoring: 'sideout',
+    defaultBestOf: 1,
+    defaultWinByTwo: true,
+    defaultMaxScore: 15,
+  },
+  {
+    id: 'TEAM',
+    label: 'Đồng đội (4 Đôi + Đơn QĐ)',
+    shortLabel: 'Đồng đội',
+    mode: 'team',
+    formatType: 'TEAM',
+    genderRule: null,
+    playersPerEntry: 4,
+    defaultTarget: 15,
+    defaultSwitch: 8,
+    defaultScoring: 'sideout',
+    defaultBestOf: 4,
+    defaultWinByTwo: false,
+    defaultMaxScore: 18,
+  },
+];
+
+export function getCategoryTemplate(typeCode) {
+  return PICKLEBALL_CATEGORIES.find((c) => c.id === typeCode) || PICKLEBALL_CATEGORIES[0];
+}
 
 export const MATCH_SLOTS = [
   { index: 0, key: 'WD', label: 'Trận 1: Đôi Nữ', shortLabel: 'Đôi Nữ', genderRule: ['F', 'F'], mode: 'doubles' },
@@ -11,66 +111,88 @@ export const MATCH_SLOTS = [
   { index: 4, key: 'DECIDER', label: 'Trận 5: Đơn Quyết Định', shortLabel: 'Đơn QĐ (21đ)', genderRule: null, mode: 'singles_decider' },
 ];
 
+export function getSwitchScoreForTarget(target) {
+  if (target <= 11) return 6;
+  if (target <= 15) return 8;
+  return 11;
+}
+
 export function createInitialMatchState({
   stage = 'group', // 'group' | 'knockout'
-  mode = 'doubles', // 'doubles' | 'singles_decider'
-  playersA = ['VĐV A1', 'VĐV A2'],
-  playersB = ['VĐV B1', 'VĐV B2'],
-  singlesOrderA = [], // [{ id, name, gender }]
-  singlesOrderB = [], // [{ id, name, gender }]
+  mode = 'doubles', // 'doubles' | 'singles' | 'singles_decider'
+  scoringType = null, // 'sideout' | 'rally' (auto-detected if null)
+  targetScore = null,
+  switchAtScore = null,
+  winByTwo = null,
+  maxScore = null,
+  playersA = null,
+  playersB = null,
+  singlesOrderA = [],
+  singlesOrderB = [],
   servingTeam = 'A',
   leftSideTeam = 'A',
 } = {}) {
   const isDecider = mode === 'singles_decider';
-  const targetScore = isDecider ? 21 : 15;
-  const switchAtScore = isDecider ? 11 : 8;
-  const winByTwo = !isDecider && stage === 'knockout';
-  const maxScore = winByTwo ? 18 : targetScore;
+  const isSingles = mode === 'singles';
+
+  const resolvedTarget = Number(targetScore) || (isDecider ? 21 : isSingles ? 11 : 15);
+  const resolvedSwitch = Number(switchAtScore) || (isDecider ? 11 : getSwitchScoreForTarget(resolvedTarget));
+  const resolvedScoring = scoringType || (isDecider ? 'rally' : 'sideout');
+  const resolvedWinByTwo =
+    winByTwo !== null && winByTwo !== undefined
+      ? Boolean(winByTwo)
+      : !isDecider && stage === 'knockout';
+  const resolvedMax =
+    Number(maxScore) ||
+    (resolvedWinByTwo ? Math.max(resolvedTarget + 3, resolvedTarget === 15 ? 18 : resolvedTarget + 4) : resolvedTarget);
+
+  const defaultA = isSingles || isDecider ? ['VĐV A'] : ['VĐV A1', 'VĐV A2'];
+  const defaultB = isSingles || isDecider ? ['VĐV B'] : ['VĐV B1', 'VĐV B2'];
 
   return {
     stage,
     mode,
-    scoringType: isDecider ? 'rally' : 'sideout',
-    targetScore,
-    switchAtScore,
-    winByTwo,
-    maxScore,
+    scoringType: resolvedScoring,
+    targetScore: resolvedTarget,
+    switchAtScore: resolvedSwitch,
+    winByTwo: resolvedWinByTwo,
+    maxScore: resolvedMax,
     rotationInterval: isDecider ? 4 : 0,
 
     // Scores
     scoreA: 0,
     scoreB: 0,
 
-    // Serving state (doubles: starts 0-0-2; singles_decider: rally scoring)
+    // Serving state
+    // Doubles side-out starts 0-0-2; Singles & Rally have no server #2
     servingTeam,
-    serverNumber: isDecider ? 1 : 2, // Doubles always starts at Server 2 (0-0-2)
-    // 'right' = Even court (from that team's perspective), 'left' = Odd court
+    serverNumber: mode === 'doubles' && resolvedScoring === 'sideout' ? 2 : 1,
     activeServerCourt: 'right',
 
-    // Which player index (0 or 1) is currently standing in their team's RIGHT (Even) court
+    // Which player index (0 or 1) is currently standing in their team's RIGHT (Even) court (Doubles)
     evenPlayerIdx: { A: 0, B: 0 },
 
     // Physical court orientation from referee's sideline perspective
-    leftSideTeam, // 'A' or 'B'
+    leftSideTeam,
     courtSwitched: false,
     pendingCourtSwitch: false,
 
     // Singles decider rotation tracking
     singlesOrderA,
     singlesOrderB,
-    pendingRotationAlert: null, // { pairIndex, totalPoints, label }
+    pendingRotationAlert: null,
 
-    // Players for doubles
-    playersA: [...playersA],
-    playersB: [...playersB],
+    // Players
+    playersA: Array.isArray(playersA) && playersA.length ? [...playersA] : defaultA,
+    playersB: Array.isArray(playersB) && playersB.length ? [...playersB] : defaultB,
 
-    // Timeouts (standard 2 per team in 15/21-pt game)
+    // Timeouts (standard 2 per team)
     timeoutsLeft: { A: 2, B: 2 },
 
     // Status
     status: 'ready', // 'ready' | 'live' | 'finished'
-    winner: null, // 'A' | 'B' | null
-    forfeitBy: null, // 'A' | 'B' | null
+    winner: null,
+    forfeitBy: null,
 
     // Logs & Undo
     events: [],
@@ -98,6 +220,35 @@ export function getCourtPositions(state) {
   const serving = state.servingTeam;
   const receiving = serving === 'A' ? 'B' : 'A';
 
+  if (state.mode === 'singles') {
+    const pAName = state.playersA?.[0] || 'VĐV A';
+    const pBName = state.playersB?.[0] || 'VĐV B';
+    const servingScore = serving === 'A' ? state.scoreA : state.scoreB;
+    // Standard Singles Rule: Even score -> Right/Even box; Odd score -> Left/Odd box
+    const serveBox = servingScore % 2 === 0 ? 'right' : 'left';
+    const receiveBox = serveBox; // Diagonally opposite
+
+    return {
+      mode: 'singles',
+      servingTeam: serving,
+      receivingTeam: receiving,
+      serveBox,
+      receiveBox,
+      server: { team: serving, box: serveBox, name: serving === 'A' ? pAName : pBName, playerIdx: 0, role: 'server' },
+      receiver: { team: receiving, box: receiveBox, name: receiving === 'A' ? pAName : pBName, playerIdx: 0, role: 'receiver' },
+      teams: {
+        A: {
+          right: serveBox === 'right' ? { name: pAName, playerIdx: 0, active: true } : null,
+          left: serveBox === 'left' ? { name: pAName, playerIdx: 0, active: true } : null,
+        },
+        B: {
+          right: serveBox === 'right' ? { name: pBName, playerIdx: 0, active: true } : null,
+          left: serveBox === 'left' ? { name: pBName, playerIdx: 0, active: true } : null,
+        },
+      },
+    };
+  }
+
   if (state.mode === 'singles_decider') {
     const totalPts = state.scoreA + state.scoreB;
     const orderLen = Math.max(1, Math.min(state.singlesOrderA.length || 0, state.singlesOrderB.length || 0));
@@ -106,12 +257,8 @@ export function getCourtPositions(state) {
     const pB = state.singlesOrderB[pairIdx] || { name: state.playersB[0] || 'VĐV B', gender: 'M' };
 
     const servingScore = serving === 'A' ? state.scoreA : state.scoreB;
-    // Singles rule: Even score -> serve from Right court; Odd score -> serve from Left court
     const serveBox = servingScore % 2 === 0 ? 'right' : 'left';
-    const receiveBox = serveBox; // Diagonally opposite = same box name from receiver's POV
-
-    const serverName = serving === 'A' ? pA.name : pB.name;
-    const receiverName = receiving === 'A' ? pA.name : pB.name;
+    const receiveBox = serveBox;
 
     return {
       mode: 'singles_decider',
@@ -122,8 +269,8 @@ export function getCourtPositions(state) {
       pairIdx,
       pointsInCurrentRotation: totalPts % 4,
       pairGender: pA.gender || 'M',
-      server: { team: serving, box: serveBox, name: serverName, playerIdx: 0, role: 'server' },
-      receiver: { team: receiving, box: receiveBox, name: receiverName, playerIdx: 0, role: 'receiver' },
+      server: { team: serving, box: serveBox, name: serving === 'A' ? pA.name : pB.name, playerIdx: 0, role: 'server' },
+      receiver: { team: receiving, box: receiveBox, name: receiving === 'A' ? pA.name : pB.name, playerIdx: 0, role: 'receiver' },
       teams: {
         A: {
           right: serveBox === 'right' ? { name: pA.name, playerIdx: 0, active: true } : null,
@@ -137,9 +284,12 @@ export function getCourtPositions(state) {
     };
   }
 
-  // Doubles mode
-  const serveBox = state.activeServerCourt; // 'right' | 'left'
-  const receiveBox = serveBox; // Diagonal cross-court: Server Right -> Receiver Right; Server Left -> Receiver Left
+  // Doubles mode (Side-Out or Rally)
+  const serveBox =
+    state.scoringType === 'rally'
+      ? ((serving === 'A' ? state.scoreA : state.scoreB) % 2 === 0 ? 'right' : 'left')
+      : state.activeServerCourt;
+  const receiveBox = serveBox;
 
   const buildTeamBoxes = (teamKey) => {
     const players = teamKey === 'A' ? state.playersA : state.playersB;
@@ -167,7 +317,13 @@ export function getCourtPositions(state) {
     receivingTeam: receiving,
     serveBox,
     receiveBox,
-    server: { team: serving, box: serveBox, ...serverInfo, role: 'server', serverNumber: state.serverNumber },
+    server: {
+      team: serving,
+      box: serveBox,
+      ...serverInfo,
+      role: 'server',
+      serverNumber: state.scoringType === 'rally' ? null : state.serverNumber,
+    },
     serverPartner: { team: serving, box: serverPartnerBox, ...teams[serving][serverPartnerBox], role: 'server_partner' },
     receiver: { team: receiving, box: receiveBox, ...receiverInfo, role: 'receiver' },
     receiverPartner: { team: receiving, box: receiverPartnerBox, ...teams[receiving][receiverPartnerBox], role: 'receiver_partner' },
@@ -175,9 +331,6 @@ export function getCourtPositions(state) {
   };
 }
 
-/**
- * Check if a team has won the match under Bính Dần regulations.
- */
 export function checkWinner(state) {
   const { scoreA, scoreB, targetScore, winByTwo, maxScore } = state;
   if (winByTwo) {
@@ -190,9 +343,6 @@ export function checkWinner(state) {
   return null;
 }
 
-/**
- * Check if current rally is Match Point (Game Point).
- */
 export function getMatchPointTeam(state) {
   if (state.status === 'finished') return null;
   const testWin = (team) => {
@@ -208,25 +358,18 @@ export function getMatchPointTeam(state) {
     if (bMP) return 'B';
     return null;
   }
-  // Side-out: only serving team can win on this rally
   return testWin(state.servingTeam) ? state.servingTeam : null;
 }
 
-/**
- * Official Vietnamese Referee Score Callout string.
- */
 export function getScoreCallout(state) {
   const sScore = state.servingTeam === 'A' ? state.scoreA : state.scoreB;
   const rScore = state.servingTeam === 'A' ? state.scoreB : state.scoreA;
-  if (state.mode === 'singles_decider') {
+  if (state.mode !== 'doubles' || state.scoringType === 'rally') {
     return `${sScore} - ${rScore}`;
   }
   return `${sScore} - ${rScore} - ${state.serverNumber}`;
 }
 
-/**
- * Apply a point scored by the serving team (Doubles) OR by specified team (Rally Singles).
- */
 export function scorePoint(state, scoringTeam = null) {
   if (state.status === 'finished') return state;
 
@@ -239,12 +382,13 @@ export function scorePoint(state, scoringTeam = null) {
   }
   next.pendingRotationAlert = null;
 
-  if (next.mode === 'singles_decider') {
-    // Rally scoring: whoever wins the rally gets +1 and gets the serve
+  // RALLY SCORING (Singles Decider OR Rally Doubles/Singles)
+  if (next.scoringType === 'rally') {
     const winnerTeam = scoringTeam || next.servingTeam;
     if (winnerTeam === 'A') next.scoreA += 1;
     else next.scoreB += 1;
 
+    // In Rally Doubles: players stay on their assigned sides (no swap on side-out; swap on point if same server optional — USAP rally keeps fixed right/left or parity)
     next.servingTeam = winnerTeam;
     const newServingScore = winnerTeam === 'A' ? next.scoreA : next.scoreB;
     next.activeServerCourt = newServingScore % 2 === 0 ? 'right' : 'left';
@@ -254,7 +398,7 @@ export function scorePoint(state, scoringTeam = null) {
       type: 'point',
       team: winnerTeam,
       callout: getScoreCallout(next),
-      text: `Đội ${winnerTeam} ghi điểm (${next.scoreA} - ${next.scoreB})`,
+      text: `Bên ${winnerTeam} ghi điểm (${next.scoreA} - ${next.scoreB})`,
     });
 
     const winner = checkWinner(next);
@@ -267,57 +411,63 @@ export function scorePoint(state, scoringTeam = null) {
         type: 'finish',
         team: winner,
         callout: `${next.scoreA} - ${next.scoreB}`,
-        text: `Kết thúc trận đơn quyết định! Đội ${winner} thắng ${next.scoreA}-${next.scoreB}`,
+        text: `Kết thúc trận! Bên ${winner} thắng ${next.scoreA}-${next.scoreB}`,
       });
       return next;
     }
 
-    // Check 11-point court switch
     if (!next.courtSwitched && Math.max(next.scoreA, next.scoreB) >= next.switchAtScore) {
       next.pendingCourtSwitch = true;
     }
 
-    // Check 4-point rotation for singles pairs
-    const totalPts = next.scoreA + next.scoreB;
-    if (totalPts > 0 && totalPts % 4 === 0) {
-      const orderLen = Math.max(1, Math.min(next.singlesOrderA.length || 0, next.singlesOrderB.length || 0));
-      const nextPairIdx = Math.floor(totalPts / 4) % orderLen;
-      const pA = next.singlesOrderA[nextPairIdx];
-      const pB = next.singlesOrderB[nextPairIdx];
-      const genderLabel = (pA?.gender || 'M') === 'F' ? 'Nữ vs Nữ' : 'Nam vs Nam';
-      next.pendingRotationAlert = {
-        pairIndex: nextPairIdx,
-        totalPoints: totalPts,
-        genderLabel,
-        nameA: pA?.name || `VĐV A${nextPairIdx + 1}`,
-        nameB: pB?.name || `VĐV B${nextPairIdx + 1}`,
-      };
-      next.events.unshift({
-        time: formatTimeNow(),
-        type: 'rotation',
-        callout: `${totalPts} điểm tổng`,
-        text: `Đủ 4 điểm — Đổi cặp (${genderLabel}): ${next.pendingRotationAlert.nameA} vs ${next.pendingRotationAlert.nameB}`,
-      });
+    // 4-point rotation ONLY in Team Singles Decider
+    if (next.mode === 'singles_decider') {
+      const totalPts = next.scoreA + next.scoreB;
+      if (totalPts > 0 && totalPts % 4 === 0) {
+        const orderLen = Math.max(1, Math.min(next.singlesOrderA.length || 0, next.singlesOrderB.length || 0));
+        const nextPairIdx = Math.floor(totalPts / 4) % orderLen;
+        const pA = next.singlesOrderA[nextPairIdx];
+        const pB = next.singlesOrderB[nextPairIdx];
+        const genderLabel = (pA?.gender || 'M') === 'F' ? 'Nữ vs Nữ' : 'Nam vs Nam';
+        next.pendingRotationAlert = {
+          pairIndex: nextPairIdx,
+          totalPoints: totalPts,
+          genderLabel,
+          nameA: pA?.name || `VĐV A${nextPairIdx + 1}`,
+          nameB: pB?.name || `VĐV B${nextPairIdx + 1}`,
+        };
+        next.events.unshift({
+          time: formatTimeNow(),
+          type: 'rotation',
+          callout: `${totalPts} điểm tổng`,
+          text: `Đủ 4 điểm — Đổi cặp (${genderLabel}): ${next.pendingRotationAlert.nameA} vs ${next.pendingRotationAlert.nameB}`,
+        });
+      }
     }
 
     return next;
   }
 
-  // DOUBLES SIDE-OUT SCORING: Only serving team can score
+  // SIDE-OUT SCORING (Standard Doubles & Standard Singles)
   const team = next.servingTeam;
   if (team === 'A') next.scoreA += 1;
   else next.scoreB += 1;
 
-  // Serving team players swap Left/Right courts; server stays the same person (so activeServerCourt flips)
-  next.evenPlayerIdx[team] = 1 - next.evenPlayerIdx[team];
-  next.activeServerCourt = next.activeServerCourt === 'right' ? 'left' : 'right';
+  if (next.mode === 'doubles') {
+    next.evenPlayerIdx[team] = 1 - next.evenPlayerIdx[team];
+    next.activeServerCourt = next.activeServerCourt === 'right' ? 'left' : 'right';
+  } else {
+    // Singles Side-Out: server switches court automatically based on even/odd score
+    const sScore = team === 'A' ? next.scoreA : next.scoreB;
+    next.activeServerCourt = sScore % 2 === 0 ? 'right' : 'left';
+  }
 
   next.events.unshift({
     time: formatTimeNow(),
     type: 'point',
     team,
     callout: getScoreCallout(next),
-    text: `Đội ${team} ghi điểm — Tỷ số gọi: ${getScoreCallout(next)}`,
+    text: `Bên ${team} ghi điểm — Tỷ số gọi: ${getScoreCallout(next)}`,
   });
 
   const winner = checkWinner(next);
@@ -330,12 +480,11 @@ export function scorePoint(state, scoringTeam = null) {
       type: 'finish',
       team: winner,
       callout: `${next.scoreA} - ${next.scoreB}`,
-      text: `Kết thúc trận! Đội ${winner} thắng ${next.scoreA}-${next.scoreB}`,
+      text: `Kết thúc trận! Bên ${winner} thắng ${next.scoreA}-${next.scoreB}`,
     });
     return next;
   }
 
-  // Check 8-point court switch
   if (!next.courtSwitched && Math.max(next.scoreA, next.scoreB) >= next.switchAtScore) {
     next.pendingCourtSwitch = true;
   }
@@ -343,15 +492,9 @@ export function scorePoint(state, scoringTeam = null) {
   return next;
 }
 
-/**
- * Apply a Fault / Loss of Serve by the serving team (Doubles only).
- * - Server 1 -> Server 2 (partner serves from their current court; NO swap)
- * - Server 2 -> Side-Out! Receiving team becomes serving team, Server 1 from their Right/Even court.
- */
 export function recordFault(state) {
   if (state.status === 'finished') return state;
-  if (state.mode === 'singles_decider') {
-    // In rally scoring, fault by serving team = point for receiving team
+  if (state.scoringType === 'rally') {
     const other = state.servingTeam === 'A' ? 'B' : 'A';
     return scorePoint(state, other);
   }
@@ -364,9 +507,24 @@ export function recordFault(state) {
     next.startedAt = new Date().toISOString();
   }
 
+  // Standard Singles Side-Out: immediate side-out to opponent (no Server 2)
+  if (next.mode === 'singles') {
+    next.servingTeam = next.servingTeam === 'A' ? 'B' : 'A';
+    const oppScore = next.servingTeam === 'A' ? next.scoreA : next.scoreB;
+    next.activeServerCourt = oppScore % 2 === 0 ? 'right' : 'left';
+    next.events.unshift({
+      time: formatTimeNow(),
+      type: 'sideout',
+      team: next.servingTeam,
+      callout: getScoreCallout(next),
+      text: `ĐỔI GIAO BÓNG (Side-Out) → Bên ${next.servingTeam} giao (${getScoreCallout(next)})`,
+    });
+    return next;
+  }
+
+  // Standard Doubles Side-Out
   if (next.serverNumber === 1) {
     next.serverNumber = 2;
-    // Partner serves from the other box (nobody swaps positions!)
     next.activeServerCourt = next.activeServerCourt === 'right' ? 'left' : 'right';
     next.events.unshift({
       time: formatTimeNow(),
@@ -376,26 +534,21 @@ export function recordFault(state) {
       text: `Chuyển người giao 2 — Tỷ số gọi: ${getScoreCallout(next)}`,
     });
   } else {
-    // SIDE-OUT
     next.servingTeam = next.servingTeam === 'A' ? 'B' : 'A';
     next.serverNumber = 1;
-    // New serving team's player currently in their RIGHT (Even) court is Server 1
     next.activeServerCourt = 'right';
     next.events.unshift({
       time: formatTimeNow(),
       type: 'sideout',
       team: next.servingTeam,
       callout: getScoreCallout(next),
-      text: `ĐỔI GIAO BÓNG (Side-Out) → Đội ${next.servingTeam} giao (${getScoreCallout(next)})`,
+      text: `ĐỔI GIAO BÓNG (Side-Out) → Bên ${next.servingTeam} giao (${getScoreCallout(next)})`,
     });
   }
 
   return next;
 }
 
-/**
- * Confirm court switch (at 8 pts in doubles or 11 pts in singles) OR manual flip.
- */
 export function switchCourtEnds(state, isOfficialSwitch = true) {
   const snapshot = cloneForHistory(state);
   const next = JSON.parse(JSON.stringify(snapshot));
@@ -414,10 +567,6 @@ export function switchCourtEnds(state, isOfficialSwitch = true) {
   return next;
 }
 
-/**
- * Pre-match setup: swap starting left/right positions of a team's two players.
- * Locked automatically once the match has started (status !== 'ready').
- */
 export function swapTeamPlayers(state, teamKey) {
   if (state.status !== 'ready' || state.scoreA > 0 || state.scoreB > 0) return state;
   const snapshot = cloneForHistory(state);
@@ -428,28 +577,22 @@ export function swapTeamPlayers(state, teamKey) {
     time: formatTimeNow(),
     type: 'setup',
     callout: getScoreCallout(next),
-    text: `Đổi vị trí đứng 2 VĐV Đội ${teamKey}`,
+    text: `Đổi vị trí đứng 2 VĐV Bên ${teamKey}`,
   });
   return next;
 }
 
-/**
- * Pre-match setup: toggle which team serves first (ONLY allowed before match starts).
- */
 export function setStartingServer(state, teamKey) {
   if (state.status !== 'ready' || state.scoreA > 0 || state.scoreB > 0) return state;
   const snapshot = cloneForHistory(state);
   const next = JSON.parse(JSON.stringify(snapshot));
   next.history = [...state.history, snapshot];
   next.servingTeam = teamKey;
-  next.serverNumber = next.mode === 'singles_decider' ? 1 : 2;
+  next.serverNumber = next.mode === 'doubles' && next.scoringType === 'sideout' ? 2 : 1;
   next.activeServerCourt = 'right';
   return next;
 }
 
-/**
- * Use a team timeout (1 minute).
- */
 export function callTimeout(state, teamKey) {
   if (state.status === 'finished') return state;
   if ((state.timeoutsLeft[teamKey] || 0) <= 0) return state;
@@ -462,20 +605,17 @@ export function callTimeout(state, teamKey) {
     type: 'timeout',
     team: teamKey,
     callout: getScoreCallout(next),
-    text: `Đội ${teamKey} xin hội ý (còn ${next.timeoutsLeft[teamKey]} lần)`,
+    text: `Bên ${teamKey} xin hội ý (còn ${next.timeoutsLeft[teamKey]} lần)`,
   });
   return next;
 }
 
-/**
- * Record forfeit / walkover (15-0 for doubles, 21-0 for decider).
- */
 export function declareForfeit(state, forfeitingTeam) {
   const snapshot = cloneForHistory(state);
   const next = JSON.parse(JSON.stringify(snapshot));
   next.history = [...state.history, snapshot];
   const winnerTeam = forfeitingTeam === 'A' ? 'B' : 'A';
-  const winPts = next.mode === 'singles_decider' ? 21 : 15;
+  const winPts = next.targetScore || (next.mode === 'singles_decider' ? 21 : 15);
   next.scoreA = winnerTeam === 'A' ? winPts : 0;
   next.scoreB = winnerTeam === 'B' ? winPts : 0;
   next.status = 'finished';
@@ -488,14 +628,11 @@ export function declareForfeit(state, forfeitingTeam) {
     type: 'forfeit',
     team: winnerTeam,
     callout: `${next.scoreA} - ${next.scoreB}`,
-    text: `Đội ${forfeitingTeam} bỏ cuộc — Đội ${winnerTeam} thắng ${winPts}-0`,
+    text: `Bên ${forfeitingTeam} bỏ cuộc — Bên ${winnerTeam} thắng ${winPts}-0`,
   });
   return next;
 }
 
-/**
- * Undo last action.
- */
 export function undoLastAction(state) {
   if (!state.history || state.history.length === 0) return state;
   const prev = state.history[state.history.length - 1];
@@ -505,13 +642,15 @@ export function undoLastAction(state) {
   };
 }
 
-/**
- * Reset match back to 0-0-2 (or 0-0 for singles).
- */
 export function resetMatchState(state) {
   return createInitialMatchState({
     stage: state.stage,
     mode: state.mode,
+    scoringType: state.scoringType,
+    targetScore: state.targetScore,
+    switchAtScore: state.switchAtScore,
+    winByTwo: state.winByTwo,
+    maxScore: state.maxScore,
     playersA: state.playersA,
     playersB: state.playersB,
     singlesOrderA: state.singlesOrderA,
@@ -521,11 +660,6 @@ export function resetMatchState(state) {
   });
 }
 
-/**
- * Validate lineup registration against Bính Dần regulation:
- * - Each athlete may register for MAX 2 of the 4 doubles matches in a tie.
- * - Match 1: WD (2F), Match 2: MD (2M), Match 3 & 4: XD (1M + 1F).
- */
 export function validateTeamLineup(lineup4Matches, teamRoster) {
   const rosterMap = new Map(teamRoster.map((p) => [p.id, p]));
   const counts = {};

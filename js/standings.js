@@ -15,22 +15,83 @@
  */
 
 export function summarizeTie(tie) {
-  // Handle full-team forfeit first
+  const isTeamFormat = !tie.formatType || tie.formatType === 'TEAM';
+
+  // Handle full forfeit first
   if (tie.teamForfeitBy === 'A' || tie.teamForfeitBy === 'B') {
     const winner = tie.teamForfeitBy === 'A' ? 'B' : 'A';
+    const setsWin = isTeamFormat ? 4 : Math.ceil((tie.bestOf || 1) / 2);
+    const ptsWin = isTeamFormat ? 60 : (tie.matches?.[0]?.targetScore || 11) * setsWin;
     return {
       completed: true,
-      winsA: winner === 'A' ? 4 : 0,
-      winsB: winner === 'B' ? 4 : 0,
-      pointsA: winner === 'A' ? 60 : 0,
-      pointsB: winner === 'B' ? 60 : 0,
+      winsA: winner === 'A' ? setsWin : 0,
+      winsB: winner === 'B' ? setsWin : 0,
+      pointsA: winner === 'A' ? ptsWin : 0,
+      pointsB: winner === 'B' ? ptsWin : 0,
       matchPointsA: winner === 'A' ? 3 : 0,
       matchPointsB: winner === 'B' ? 3 : 0,
       winner,
       isDraw: false,
       needsDecider: false,
-      finishedCount: 4,
+      finishedCount: setsWin,
       forfeitBy: tie.teamForfeitBy,
+      isTeamFormat,
+    };
+  }
+
+  // Individual Event Formats: MD, WD, XD, MS, WS (Best of 1 or Best of 3 sets)
+  if (!isTeamFormat) {
+    const bestOf = tie.bestOf || (tie.matches?.length >= 3 ? 3 : 1);
+    const setsToWin = Math.ceil(bestOf / 2);
+    let winsA = 0;
+    let winsB = 0;
+    let pointsA = 0;
+    let pointsB = 0;
+    let finishedSets = 0;
+
+    for (let i = 0; i < Math.min(bestOf, tie.matches?.length || 0); i++) {
+      const m = tie.matches[i];
+      if (!m) continue;
+      if (m.status === 'finished') {
+        finishedSets += 1;
+        if (m.winner === 'A') winsA += 1;
+        else if (m.winner === 'B') winsB += 1;
+        pointsA += m.scoreA || 0;
+        pointsB += m.scoreB || 0;
+      }
+    }
+
+    const winner = winsA >= setsToWin ? 'A' : winsB >= setsToWin ? 'B' : null;
+    const completed = Boolean(winner);
+    const forfeitBy = completed && tie.matches?.[0]?.forfeitBy ? tie.matches[0].forfeitBy : null;
+
+    let matchPointsA = 0;
+    let matchPointsB = 0;
+    if (completed) {
+      if (winner === 'A') {
+        matchPointsA = 3;
+        matchPointsB = forfeitBy === 'B' ? 0 : 1;
+      } else {
+        matchPointsA = forfeitBy === 'A' ? 0 : 1;
+        matchPointsB = 3;
+      }
+    }
+
+    return {
+      completed,
+      winsA,
+      winsB,
+      pointsA,
+      pointsB,
+      matchPointsA,
+      matchPointsB,
+      winner,
+      isDraw: false,
+      needsDecider: false,
+      finishedCount: finishedSets,
+      forfeitBy,
+      isTeamFormat: false,
+      bestOf,
     };
   }
 
@@ -305,10 +366,14 @@ function resolveMultiWayTie(teamIds, allGroupTies, drawOrderMap, notesMap) {
 /**
  * Compute full ranked standings table for a specific group (e.g. 'A' or 'B').
  */
-export function computeGroupStandings(groupTeams, allTies, drawOrderMap = {}) {
+export function computeGroupStandings(groupTeams, allTies, drawOrderMap = {}, categoryId = null) {
   const teamIds = groupTeams.map((t) => t.id);
   const groupTies = allTies.filter(
-    (tie) => tie.stage === 'group' && teamIds.includes(tie.teamAId) && teamIds.includes(tie.teamBId)
+    (tie) =>
+      tie.stage === 'group' &&
+      teamIds.includes(tie.teamAId) &&
+      teamIds.includes(tie.teamBId) &&
+      (!categoryId || !tie.categoryId || tie.categoryId === categoryId)
   );
 
   const overallMap = aggregateStats(teamIds, groupTies);

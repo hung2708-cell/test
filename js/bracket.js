@@ -17,23 +17,34 @@ function esc(str) {
     .replace(/"/g, '&quot;');
 }
 
+function matchesCategory(item, categoryId) {
+  if (!categoryId) return true;
+  if (!item.categoryId) return true;
+  return item.categoryId === categoryId;
+}
+
 /**
- * Evaluate each group's completion status and finalized rankings.
+ * Evaluate each group's completion status and finalized rankings (scoped per categoryId).
  */
-export function getGroupProgressionInfo(store) {
-  const uniqueGroups = [...new Set(store.teams.map((t) => t.group))].sort();
+export function getGroupProgressionInfo(store, categoryId = null) {
+  const catTeams = (store.teams || []).filter((t) => matchesCategory(t, categoryId));
+  const uniqueGroups = [...new Set(catTeams.map((t) => t.group))].sort();
   const info = {};
 
   uniqueGroups.forEach((g) => {
-    const gTeams = store.teams.filter((t) => t.group === g);
+    const gTeams = catTeams.filter((t) => t.group === g);
     const idSet = new Set(gTeams.map((t) => t.id));
-    const groupTies = store.ties.filter(
-      (t) => t.stage === 'group' && idSet.has(t.teamAId) && idSet.has(t.teamBId)
+    const groupTies = (store.ties || []).filter(
+      (t) =>
+        t.stage === 'group' &&
+        matchesCategory(t, categoryId) &&
+        idSet.has(t.teamAId) &&
+        idSet.has(t.teamBId)
     );
     const doneTies = groupTies.filter((t) => summarizeTie(t).completed).length;
     const totalTies = groupTies.length;
     const isCompleted = totalTies > 0 && doneTies === totalTies;
-    const standings = computeGroupStandings(gTeams, store.ties, store.drawOrder || {});
+    const standings = computeGroupStandings(gTeams, store.ties, store.drawOrder || {}, categoryId);
 
     info[g] = {
       group: g,
@@ -77,23 +88,27 @@ export function getCourtAvailability(store) {
   return { allCourts: configured, freeCourts, busyCourts };
 }
 
-function findBracketTie(store, bracketKey) {
-  return (store.ties || []).find((t) => t.bracketKey === bracketKey) || null;
+function findBracketTie(store, bracketKey, categoryId = null) {
+  return (
+    (store.ties || []).find(
+      (t) => t.bracketKey === bracketKey && matchesCategory(t, categoryId)
+    ) || null
+  );
 }
 
 /**
  * Automatically advance finished Group Stage teams -> Serie A (1st/2nd) & Serie B (3rd/4th)
  * AND finished Semi-Final winners/losers -> Finals & 3rd Place.
- * Creates ties with an available court automatically when both teams are ready!
+ * Works independently for EVERY Pickleball Category in the tournament!
  */
-export function syncBracketProgression(store) {
-  const { groups, byGroup } = getGroupProgressionInfo(store);
-  if (groups.length < 2) return { createdTies: [] };
+export function syncBracketProgression(store, categoryId = null) {
+  const categories =
+    Array.isArray(store.categories) && store.categories.length
+      ? (categoryId ? store.categories.filter((c) => c.id === categoryId) : store.categories)
+      : [{ id: null, type: 'TEAM', name: 'Đồng đội' }];
 
-  const g1 = byGroup[groups[0]];
-  const g2 = byGroup[groups[1]];
+  const allCreated = [];
   const { freeCourts, allCourts } = getCourtAvailability(store);
-  const createdTies = [];
   let courtCursor = 0;
 
   const pickCourt = () => {
@@ -103,75 +118,82 @@ export function syncBracketProgression(store) {
     return chosen;
   };
 
-  const ensureTie = ({ bracketKey, series, roundLabel, teamA, teamB }) => {
-    if (!teamA || !teamB || teamA.id === teamB.id) return null;
-    const existing = findBracketTie(store, bracketKey);
-    if (existing) return existing;
+  for (const cat of categories) {
+    const cId = cat.id || null;
+    const { groups, byGroup } = getGroupProgressionInfo(store, cId);
+    if (groups.length < 2) continue;
 
-    const newTie = createTie({
-      id: `tie_${bracketKey.toLowerCase()}`,
-      stage: 'knockout',
-      series,
-      bracketKey,
-      roundLabel,
-      group: `S${series}`,
-      courtName: pickCourt(),
-      teamAId: teamA.id,
-      teamBId: teamB.id,
-      teamA,
-      teamB,
-    });
-    store.ties.unshift(newTie);
-    createdTies.push(newTie);
-    return newTie;
-  };
+    const g1 = byGroup[groups[0]];
+    const g2 = byGroup[groups[1]];
 
-  // Both groups must be 100% finished before transferring teams into Semi-Finals!
-  if (g1?.isCompleted && g2?.isCompleted) {
-    // SERIE A: Top 1 & 2 of each group
-    const a1 = g1.qualified[0];
-    const a2 = g1.qualified[1];
-    const b1 = g2.qualified[0];
-    const b2 = g2.qualified[1];
+    const ensureTie = ({ bracketKey, series, roundLabel, teamA, teamB }) => {
+      if (!teamA || !teamB || teamA.id === teamB.id) return null;
+      const existing = findBracketTie(store, bracketKey, cId);
+      if (existing) return existing;
 
-    ensureTie({ bracketKey: 'SA_SF1', series: 'A', roundLabel: 'Serie A • Bán kết 1', teamA: a1, teamB: b2 });
-    ensureTie({ bracketKey: 'SA_SF2', series: 'A', roundLabel: 'Serie A • Bán kết 2', teamA: b1, teamB: a2 });
+      const idPrefix = cId ? `${cId}_` : '';
+      const newTie = createTie({
+        id: `tie_${idPrefix}${bracketKey.toLowerCase()}`,
+        stage: 'knockout',
+        series,
+        bracketKey,
+        categoryId: cId,
+        category: cat,
+        roundLabel,
+        group: `S${series}`,
+        courtName: pickCourt(),
+        teamAId: teamA.id,
+        teamBId: teamB.id,
+        teamA,
+        teamB,
+      });
+      store.ties.unshift(newTie);
+      allCreated.push(newTie);
+      return newTie;
+    };
 
-    // SERIE B: Rank 3 & 4 of each group
-    const a3 = g1.qualified[2];
-    const a4 = g1.qualified[3];
-    const b3 = g2.qualified[2];
-    const b4 = g2.qualified[3];
+    if (g1?.isCompleted && g2?.isCompleted) {
+      const a1 = g1.qualified[0];
+      const a2 = g1.qualified[1];
+      const b1 = g2.qualified[0];
+      const b2 = g2.qualified[1];
 
-    if (a3 && a4 && b3 && b4) {
-      ensureTie({ bracketKey: 'SB_SF1', series: 'B', roundLabel: 'Serie B • Bán kết 1', teamA: a3, teamB: b4 });
-      ensureTie({ bracketKey: 'SB_SF2', series: 'B', roundLabel: 'Serie B • Bán kết 2', teamA: b3, teamB: a4 });
-    } else if (a3 && b3) {
-      // Fallback if 3 teams/group -> Direct Serie B Final
-      ensureTie({ bracketKey: 'SB_F', series: 'B', roundLabel: 'Serie B • Chung kết', teamA: a3, teamB: b3 });
+      ensureTie({ bracketKey: 'SA_SF1', series: 'A', roundLabel: 'Serie A • Bán kết 1', teamA: a1, teamB: b2 });
+      ensureTie({ bracketKey: 'SA_SF2', series: 'A', roundLabel: 'Serie A • Bán kết 2', teamA: b1, teamB: a2 });
+
+      const a3 = g1.qualified[2];
+      const a4 = g1.qualified[3];
+      const b3 = g2.qualified[2];
+      const b4 = g2.qualified[3];
+
+      if (a3 && a4 && b3 && b4) {
+        ensureTie({ bracketKey: 'SB_SF1', series: 'B', roundLabel: 'Serie B • Bán kết 1', teamA: a3, teamB: b4 });
+        ensureTie({ bracketKey: 'SB_SF2', series: 'B', roundLabel: 'Serie B • Bán kết 2', teamA: b3, teamB: a4 });
+      } else if (a3 && b3) {
+        ensureTie({ bracketKey: 'SB_F', series: 'B', roundLabel: 'Serie B • Chung kết', teamA: a3, teamB: b3 });
+      }
     }
+
+    const teamsMap = new Map(store.teams.map((t) => [t.id, t]));
+    ['A', 'B'].forEach((ser) => {
+      const sf1 = findBracketTie(store, `S${ser}_SF1`, cId);
+      const sf2 = findBracketTie(store, `S${ser}_SF2`, cId);
+      if (!sf1 || !sf2) return;
+      const s1 = summarizeTie(sf1);
+      const s2 = summarizeTie(sf2);
+      if (s1.completed && s1.winner && s2.completed && s2.winner) {
+        const w1 = teamsMap.get(s1.winner === 'A' ? sf1.teamAId : sf1.teamBId);
+        const l1 = teamsMap.get(s1.winner === 'A' ? sf1.teamBId : sf1.teamAId);
+        const w2 = teamsMap.get(s2.winner === 'A' ? sf2.teamAId : sf2.teamBId);
+        const l2 = teamsMap.get(s2.winner === 'A' ? sf2.teamBId : sf2.teamAId);
+
+        ensureTie({ bracketKey: `S${ser}_F`, series: ser, roundLabel: `Serie ${ser} • Chung kết`, teamA: w1, teamB: w2 });
+        ensureTie({ bracketKey: `S${ser}_3RD`, series: ser, roundLabel: `Serie ${ser} • Hạng 3`, teamA: l1, teamB: l2 });
+      }
+    });
   }
 
-  // Advance completed Semi-Finals -> Finals & 3rd Place for BOTH Serie A & Serie B
-  const teamsMap = new Map(store.teams.map((t) => [t.id, t]));
-  ['A', 'B'].forEach((ser) => {
-    const sf1 = findBracketTie(store, `S${ser}_SF1`);
-    const sf2 = findBracketTie(store, `S${ser}_SF2`);
-    if (!sf1 || !sf2) return;
-    const s1 = summarizeTie(sf1);
-    const s2 = summarizeTie(sf2);
-    if (s1.completed && s1.winner && s2.completed && s2.winner) {
-      const w1 = teamsMap.get(s1.winner === 'A' ? sf1.teamAId : sf1.teamBId);
-      const l1 = teamsMap.get(s1.winner === 'A' ? sf1.teamBId : sf1.teamAId);
-      const w2 = teamsMap.get(s2.winner === 'A' ? sf2.teamAId : sf2.teamBId);
-      const l2 = teamsMap.get(s2.winner === 'A' ? sf2.teamBId : sf2.teamAId);
-
-      ensureTie({ bracketKey: `S${ser}_F`, series: ser, roundLabel: `Serie ${ser} • Chung kết`, teamA: w1, teamB: w2 });
-      ensureTie({ bracketKey: `S${ser}_3RD`, series: ser, roundLabel: `Serie ${ser} • Hạng 3`, teamA: l1, teamB: l2 });
-    }
-  });
-
-  return { createdTies };
+  return { createdTies: allCreated };
 }
 
 function buildSeedInfo(groupObj, rankIdx, rankLabel) {
@@ -362,8 +384,8 @@ function renderSeriesTree({
   `;
 }
 
-export function renderBracketView({ store, canStartMatch = false, seriesFilter = 'all' }) {
-  const { groups, byGroup } = getGroupProgressionInfo(store);
+export function renderBracketView({ store, canStartMatch = false, seriesFilter = 'all', categoryId = null }) {
+  const { groups, byGroup } = getGroupProgressionInfo(store, categoryId);
   const { freeCourts, busyCourts } = getCourtAvailability(store);
   const teamsMap = new Map(store.teams.map((t) => [t.id, t]));
 
@@ -398,28 +420,28 @@ export function renderBracketView({ store, canStartMatch = false, seriesFilter =
   // SERIE A Nodes (1st & 2nd)
   const saSf1 = buildNodeData({
     label: 'Serie A • Bán kết 1',
-    tie: findBracketTie(store, 'SA_SF1'),
+    tie: findBracketTie(store, 'SA_SF1', categoryId),
     seedA: buildSeedInfo(gA, 0, 'Nhất Bảng A'),
     seedB: buildSeedInfo(gB, 1, 'Nhì Bảng B'),
     teamsMap,
   });
   const saSf2 = buildNodeData({
     label: 'Serie A • Bán kết 2',
-    tie: findBracketTie(store, 'SA_SF2'),
+    tie: findBracketTie(store, 'SA_SF2', categoryId),
     seedA: buildSeedInfo(gB, 0, 'Nhất Bảng B'),
     seedB: buildSeedInfo(gA, 1, 'Nhì Bảng A'),
     teamsMap,
   });
   const saFinal = buildNodeData({
     label: 'Serie A • CHUNG KẾT',
-    tie: findBracketTie(store, 'SA_F'),
+    tie: findBracketTie(store, 'SA_F', categoryId),
     seedA: saSf1.winnerTeam || { shortName: 'Thắng BK1 Serie A', color: '#f59e0b' },
     seedB: saSf2.winnerTeam || { shortName: 'Thắng BK2 Serie A', color: '#f59e0b' },
     teamsMap,
   });
   const saThird = buildNodeData({
     label: 'Serie A • Hạng 3',
-    tie: findBracketTie(store, 'SA_3RD'),
+    tie: findBracketTie(store, 'SA_3RD', categoryId),
     seedA: saSf1.loserTeam || { shortName: 'Thua BK1 Serie A', color: '#94a3b8' },
     seedB: saSf2.loserTeam || { shortName: 'Thua BK2 Serie A', color: '#94a3b8' },
     teamsMap,
@@ -428,28 +450,28 @@ export function renderBracketView({ store, canStartMatch = false, seriesFilter =
   // SERIE B Nodes (3rd & 4th)
   const sbSf1 = buildNodeData({
     label: 'Serie B • Bán kết 1',
-    tie: findBracketTie(store, 'SB_SF1'),
+    tie: findBracketTie(store, 'SB_SF1', categoryId),
     seedA: buildSeedInfo(gA, 2, 'Hạng 3 Bảng A'),
     seedB: buildSeedInfo(gB, 3, 'Hạng 4 Bảng B'),
     teamsMap,
   });
   const sbSf2 = buildNodeData({
     label: 'Serie B • Bán kết 2',
-    tie: findBracketTie(store, 'SB_SF2'),
+    tie: findBracketTie(store, 'SB_SF2', categoryId),
     seedA: buildSeedInfo(gB, 2, 'Hạng 3 Bảng B'),
     seedB: buildSeedInfo(gA, 3, 'Hạng 4 Bảng A'),
     teamsMap,
   });
   const sbFinal = buildNodeData({
     label: 'Serie B • CHUNG KẾT',
-    tie: findBracketTie(store, 'SB_F'),
+    tie: findBracketTie(store, 'SB_F', categoryId),
     seedA: sbSf1.winnerTeam || { shortName: 'Thắng BK1 Serie B', color: '#22d3ee' },
     seedB: sbSf2.winnerTeam || { shortName: 'Thắng BK2 Serie B', color: '#22d3ee' },
     teamsMap,
   });
   const sbThird = buildNodeData({
     label: 'Serie B • Hạng 3',
-    tie: findBracketTie(store, 'SB_3RD'),
+    tie: findBracketTie(store, 'SB_3RD', categoryId),
     seedA: sbSf1.loserTeam || { shortName: 'Thua BK1 Serie B', color: '#94a3b8' },
     seedB: sbSf2.loserTeam || { shortName: 'Thua BK2 Serie B', color: '#94a3b8' },
     teamsMap,

@@ -3814,3 +3814,7 @@ body.outdoor-mode .ref-court-pill.active {
   border: 1px dashed var(--border-subtle);
   margin-top: 2px;
 }
+
+.match-slots-strip.cols-3 {
+  grid-template-columns: repeat(3, 1fr);
+}

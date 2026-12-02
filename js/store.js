@@ -6,7 +6,7 @@
  *  3. Offline / Static localStorage multi-tournament mode
  */
 
-import { createInitialMatchState, MATCH_SLOTS } from './rules.js';
+import { createInitialMatchState, MATCH_SLOTS, getCategoryTemplate, getSwitchScoreForTarget } from './rules.js';
 import { FIREBASE_DB_URL, FIREBASE_API_KEY, PLATFORM_CONFIG } from './config.js';
 import { createDefaultBranding, slugifyVietnamese } from './branding.js';
 
@@ -241,12 +241,55 @@ function normalizeLineup4(raw) {
   });
 }
 
+export function createCategory({
+  id = uid('cat'),
+  type = 'MD', // 'MD' | 'WD' | 'XD' | 'MS' | 'WS' | 'TEAM'
+  name = '',
+  level = '', // e.g. 'Trình 5.5', 'Open', '45+'
+  targetScore = null,
+  scoringType = null, // 'sideout' | 'rally'
+  bestOf = null, // 1 or 3 (for individual events)
+  winByTwo = null,
+  maxScore = null,
+} = {}) {
+  const tpl = getCategoryTemplate(type);
+  const resolvedTarget = Number(targetScore) || tpl.defaultTarget;
+  const resolvedWinByTwo = winByTwo !== null && winByTwo !== undefined ? Boolean(winByTwo) : tpl.defaultWinByTwo;
+  return {
+    id,
+    type: tpl.id,
+    name: name || (level ? `${tpl.label} ${level}` : tpl.label),
+    shortLabel: tpl.shortLabel,
+    level: level || '',
+    mode: tpl.mode, // 'doubles' | 'singles' | 'team'
+    scoringType: scoringType || tpl.defaultScoring,
+    targetScore: resolvedTarget,
+    switchAtScore: getSwitchScoreForTarget(resolvedTarget),
+    bestOf: tpl.id === 'TEAM' ? 4 : (Number(bestOf) || tpl.defaultBestOf || 1),
+    winByTwo: resolvedWinByTwo,
+    maxScore: Number(maxScore) || (resolvedWinByTwo ? Math.max(resolvedTarget + 3, tpl.defaultMaxScore) : resolvedTarget),
+  };
+}
+
 function normalizeTie(tie) {
   const stage = tie.stage || 'group';
-  const matches = [0, 1, 2, 3, 4].map((idx) => normalizeMatch(tie.matches?.[idx], stage, idx));
+  const formatType = tie.formatType || 'TEAM';
+  const isTeam = formatType === 'TEAM';
+  const bestOf = isTeam ? 5 : (tie.bestOf || (tie.matches?.length >= 3 ? 3 : 1));
+  const matches = isTeam
+    ? [0, 1, 2, 3, 4].map((idx) => normalizeMatch(tie.matches?.[idx], stage, idx))
+    : Array.from({ length: bestOf }, (_, idx) => {
+        const rawM = tie.matches?.[idx];
+        const mMode = formatType === 'MS' || formatType === 'WS' ? 'singles' : 'doubles';
+        return normalizeMatch(rawM ? { ...rawM, mode: rawM.mode || mMode } : { mode: mMode }, stage, idx);
+      });
+
   return {
     ...tie,
     stage,
+    formatType,
+    categoryId: tie.categoryId || null,
+    bestOf: isTeam ? 4 : bestOf,
     series: tie.series || null,
     bracketKey: tie.bracketKey || null,
     roundLabel: tie.roundLabel || 'Vòng bảng',
@@ -270,12 +313,19 @@ export function normalizeStore(raw, fallbackSlug = DEFAULT_DEMO_SLUG) {
     logoUrl: raw.branding?.logoUrl || ti.logoUrl || './assets/logo.jpg',
     tagline: raw.branding?.tagline || ti.subtitle || 'Chuẩn Luật QĐ 494/QĐ-TDTTVN',
   });
+  const rawCats = toArray(raw.categories);
+  const categories = rawCats.length
+    ? rawCats
+    : [createCategory({ id: 'cat_team', type: 'TEAM', name: 'Đồng đội (4 Đôi + Đơn QĐ)', targetScore: 15, winByTwo: false, maxScore: 18 })];
+  const defaultCatId = categories[0].id;
+
   return {
     ...raw,
     slug: raw.slug || fallbackSlug,
     tournamentName: raw.tournamentName || 'GIẢI PICKLEBALL',
     ballInfo: raw.ballInfo || '',
     branding,
+    categories,
     tournamentInfo: {
       subtitle: ti.subtitle || branding.tagline || '',
       dateText: ti.dateText || '',
@@ -297,8 +347,12 @@ export function normalizeStore(raw, fallbackSlug = DEFAULT_DEMO_SLUG) {
     },
     groups: toArray(raw.groups).length ? toArray(raw.groups) : ['A', 'B'],
     courts: toArray(raw.courts).length ? toArray(raw.courts) : ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'],
-    teams: toArray(raw.teams).map((t) => ({ ...t, players: toArray(t.players) })),
-    ties: toArray(raw.ties).map(normalizeTie),
+    teams: toArray(raw.teams).map((t) => ({
+      ...t,
+      categoryId: t.categoryId || defaultCatId,
+      players: toArray(t.players),
+    })),
+    ties: toArray(raw.ties).map((tie) => normalizeTie({ ...tie, categoryId: tie.categoryId || defaultCatId })),
     drawOrder: raw.drawOrder && typeof raw.drawOrder === 'object' ? raw.drawOrder : {},
   };
 }
@@ -339,6 +393,7 @@ export function toFirebasePayload(state) {
     tournamentName: state.tournamentName || 'GIẢI PICKLEBALL',
     ballInfo: state.ballInfo || '',
     branding: createDefaultBranding(state.branding || {}),
+    categories: state.categories || [],
     tournamentInfo: state.tournamentInfo || null,
     referees: state.referees || [],
     locked: Boolean(state.locked),
@@ -408,6 +463,8 @@ function applyFirebasePathPatch(rootObj, path, data, isPatch = false) {
 export function createTie({
   id = uid('tie'),
   stage = 'group',
+  categoryId = null,
+  category = null, // { id, type: 'MD'|'WD'|'XD'|'MS'|'WS'|'TEAM', targetScore, switchAtScore, scoringType, bestOf, winByTwo, maxScore }
   series = null,
   bracketKey = null,
   roundLabel = 'Vòng bảng',
@@ -423,6 +480,72 @@ export function createTie({
   singlesOrderA = null,
   singlesOrderB = null,
 }) {
+  const formatType = category?.type || 'TEAM';
+  const resolvedCatId = categoryId || category?.id || teamA?.categoryId || null;
+
+  // Individual Pickleball Event Formats: MD (Đôi Nam), WD (Đôi Nữ), XD (Đôi Nam Nữ), MS (Đơn Nam), WS (Đơn Nữ)
+  if (formatType !== 'TEAM') {
+    const isSingles = formatType === 'MS' || formatType === 'WS';
+    const matchMode = isSingles ? 'singles' : 'doubles';
+    const bestOf = Number(category?.bestOf) || 1;
+    const targetScore = Number(category?.targetScore) || 11;
+    const switchAtScore = Number(category?.switchAtScore) || getSwitchScoreForTarget(targetScore);
+    const scoringType = category?.scoringType || 'sideout';
+    const winByTwo = category?.winByTwo !== undefined ? Boolean(category.winByTwo) : stage === 'knockout';
+    const maxScore = Number(category?.maxScore) || (winByTwo ? targetScore + 4 : targetScore);
+
+    const getEntryPlayers = (entry, fallbackPrefix) => {
+      const pl = entry?.players || [];
+      if (isSingles) {
+        return [pl[0]?.name || entry?.shortName || entry?.name || fallbackPrefix];
+      }
+      return [
+        pl[0]?.name || `${entry?.shortName || fallbackPrefix} 1`,
+        pl[1]?.name || `${entry?.shortName || fallbackPrefix} 2`,
+      ];
+    };
+
+    const pA = getEntryPlayers(teamA, 'Bên A');
+    const pB = getEntryPlayers(teamB, 'Bên B');
+
+    const matches = Array.from({ length: bestOf }, () =>
+      createInitialMatchState({
+        stage,
+        mode: matchMode,
+        scoringType,
+        targetScore,
+        switchAtScore,
+        winByTwo,
+        maxScore,
+        playersA: pA,
+        playersB: pB,
+      })
+    );
+
+    return {
+      id,
+      stage,
+      formatType,
+      categoryId: resolvedCatId,
+      bestOf,
+      series,
+      bracketKey,
+      roundLabel,
+      group,
+      courtName,
+      refereeName,
+      teamAId,
+      teamBId,
+      lineupA: [[null, null], [null, null], [null, null], [null, null]],
+      lineupB: [[null, null], [null, null], [null, null], [null, null]],
+      singlesOrderA: [],
+      singlesOrderB: [],
+      matches,
+      teamForfeitBy: null,
+      createdAt: new Date().toISOString(),
+    };
+  }
+
   const autoLineup = (team) => {
     const females = team.players.filter((p) => p.gender === 'F');
     const males = team.players.filter((p) => p.gender === 'M');
@@ -480,6 +603,9 @@ export function createTie({
   return {
     id,
     stage,
+    formatType: 'TEAM',
+    categoryId: resolvedCatId,
+    bestOf: 4,
     series,
     bracketKey,
     roundLabel,
@@ -498,13 +624,16 @@ export function createTie({
   };
 }
 
-export function generateRoundRobinTies(teams, existingTies) {
-  const groups = [...new Set(teams.map((t) => t.group))].sort();
+export function generateRoundRobinTies(teams, existingTies, courtsList = null, refereesList = null, category = null) {
+  const catId = category?.id || null;
+  const scopedTeams = catId ? teams.filter((t) => !t.categoryId || t.categoryId === catId) : teams;
+  const groups = [...new Set(scopedTeams.map((t) => t.group))].sort();
+  const courts = Array.isArray(courtsList) && courtsList.length ? courtsList : ['Sân 1', 'Sân 2', 'Sân 3', 'Sân 4'];
   const created = [];
-  let courtCounter = 1;
+  let courtCounter = 0;
 
   for (const g of groups) {
-    const gTeams = teams.filter((t) => t.group === g);
+    const gTeams = scopedTeams.filter((t) => t.group === g);
     let roundIdx = 1;
     for (let i = 0; i < gTeams.length; i++) {
       for (let j = i + 1; j < gTeams.length; j++) {
@@ -513,16 +642,24 @@ export function generateRoundRobinTies(teams, existingTies) {
         const exists = existingTies.some(
           (tie) =>
             tie.stage === 'group' &&
+            (!catId || tie.categoryId === catId) &&
             ((tie.teamAId === tA.id && tie.teamBId === tB.id) ||
               (tie.teamAId === tB.id && tie.teamBId === tA.id))
         );
         if (!exists) {
+          const courtName = courts[courtCounter % courts.length];
+          const refForCourt = Array.isArray(refereesList)
+            ? refereesList.find((r) => r.active !== false && r.court === courtName)?.name
+            : null;
           created.push(
             createTie({
               stage: 'group',
+              categoryId: catId,
+              category,
               roundLabel: `Bảng ${g} • Lượt ${roundIdx}`,
               group: g,
-              courtName: `Sân ${((courtCounter - 1) % 4) + 1}`,
+              courtName,
+              refereeName: refForCourt || 'Trọng tài sân',
               teamAId: tA.id,
               teamBId: tB.id,
               teamA: tA,
@@ -789,16 +926,29 @@ export function createEmptyStore({
   slug = `giai-${Date.now().toString(36)}`,
   tournamentName = 'GIẢI PICKLEBALL MỞ RỘNG',
   branding = {},
+  categories = null,
   adminPin = '8888',
   refereePin = '1111',
   ownerUid = '',
   ownerEmail = '',
 } = {}) {
+  const cats =
+    Array.isArray(categories) && categories.length
+      ? categories
+      : [
+          createCategory({ id: 'cat_md', type: 'MD', name: 'Đôi Nam', targetScore: 11 }),
+          createCategory({ id: 'cat_wd', type: 'WD', name: 'Đôi Nữ', targetScore: 11 }),
+          createCategory({ id: 'cat_xd', type: 'XD', name: 'Đôi Nam Nữ', targetScore: 11 }),
+          createCategory({ id: 'cat_ms', type: 'MS', name: 'Đơn Nam', targetScore: 11 }),
+          createCategory({ id: 'cat_ws', type: 'WS', name: 'Đơn Nữ', targetScore: 11 }),
+        ];
+
   return {
     slug,
     tournamentName,
     ballInfo: 'Bóng thi đấu BTC công bố',
     branding: createDefaultBranding(branding),
+    categories: cats,
     locked: false,
     ownerUid,
     ownerEmail,

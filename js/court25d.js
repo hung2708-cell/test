@@ -259,7 +259,7 @@ export function renderCourt25D({
     const pillY = p.y < 0 ? body.y - r - 17 : body.y + r + 17;
     const pillText = truncateName(p.name, 12);
     const roleTag = isServer
-      ? (pos.mode === 'doubles' ? `GIAO #${p.serverNumber}` : 'GIAO')
+      ? (pos.mode === 'doubles' && p.serverNumber ? `GIAO #${p.serverNumber}` : 'GIAO')
       : isReceiver
       ? 'ĐỠ BÓNG'
       : '';
@@ -295,7 +295,7 @@ export function renderCourt25D({
         <circle cx="${(body.x - r * 0.28).toFixed(1)}" cy="${(body.y - r * 0.3).toFixed(1)}" r="${(r * 0.28).toFixed(1)}" fill="rgba(255,255,255,0.75)" />
 
         ${isServer ? `
-          <text x="${body.x}" y="${body.y + 4.5}" text-anchor="middle" fill="#1C1917" font-size="${(12.8 * s).toFixed(1)}" font-weight="900" font-family="system-ui, sans-serif">${pos.mode === 'doubles' ? p.serverNumber : '●'}</text>
+          <text x="${body.x}" y="${body.y + 4.5}" text-anchor="middle" fill="#1C1917" font-size="${(12.8 * s).toFixed(1)}" font-weight="900" font-family="system-ui, sans-serif">${pos.mode === 'doubles' && p.serverNumber ? p.serverNumber : '●'}</text>
         ` : isReceiver ? `
           <text x="${body.x}" y="${body.y + 4}" text-anchor="middle" fill="#083344" font-size="${(10.5 * s).toFixed(1)}" font-weight="900" font-family="system-ui, sans-serif">ĐỠ</text>
         ` : ''}
