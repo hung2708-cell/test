@@ -133,7 +133,7 @@ export function renderPlatformHub({
       <h3 class="section-title">${Icons.trophy(18)} Các Giải Đấu (${sorted.length})</h3>
     </div>
 
-    <div style="display:flex; flex-direction:column; gap:9px;">
+    <div class="responsive-cards-grid hub-tours-grid">
       ${cardsHtml || `<div class="card" style="text-align:center; color:var(--text-secondary);">Chưa có giải đấu nào.</div>`}
     </div>
   `;

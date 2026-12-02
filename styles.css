@@ -2781,20 +2781,25 @@ body.has-locked-view {
 
   /* Pro 2-Column Split Layout: 2.5D Court Left | Scoreboard + Buttons Right */
   .play-grid-shell {
+    display: grid;
     grid-template-columns: 1.28fr 1fr;
     grid-template-rows: auto auto;
     grid-template-areas:
       "court top"
       "court actions";
     gap: 5px 8px;
+    align-items: start;
   }
 
   .spec-grid-shell {
+    display: grid;
     grid-template-columns: 1.32fr 1fr;
     grid-template-rows: auto auto;
     grid-template-areas:
       "court top"
       "court actions";
+    gap: 5px 8px;
+    align-items: start;
   }
 
   .play-area-top {
@@ -3817,4 +3822,723 @@ body.outdoor-mode .ref-court-pill.active {
 
 .match-slots-strip.cols-3 {
   grid-template-columns: repeat(3, 1fr);
+}
+
+/* ==================== PIN-PROTECTED RESET MODAL ==================== */
+.pin-protect-warning {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.42);
+}
+
+body.outdoor-mode .pin-protect-warning {
+  background: #fef2f2;
+  border-color: #ef4444;
+}
+
+/* ==================== STRICT PER-COURT REFEREE LOCK ==================== */
+.ref-lock-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: rgba(34, 211, 238, 0.12);
+  border: 1px solid rgba(34, 211, 238, 0.38);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+body.outdoor-mode .ref-lock-banner {
+  background: #ecfeff;
+  border-color: #0891b2;
+}
+
+.ref-court-pill.is-locked-court {
+  opacity: 0.42;
+  filter: grayscale(0.55);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+.ref-court-pill.is-locked-court:active {
+  transform: none;
+}
+
+/* ==================== EXCEL IMPORT / TEMPLATE / EXPORT ==================== */
+.excel-quick-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.excel-quick-bar .btn {
+  padding: 8px 6px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+@media (max-width: 390px) {
+  .excel-quick-bar {
+    grid-template-columns: 1fr;
+  }
+}
+
+.excel-preview-wrap {
+  max-height: 210px;
+  overflow: auto;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-body);
+}
+
+.excel-preview-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+
+.excel-preview-table th,
+.excel-preview-table td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: top;
+}
+
+.excel-preview-table th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-elevated);
+  color: var(--accent-gold);
+  font-weight: 900;
+  font-size: 10.5px;
+  text-transform: uppercase;
+}
+
+/* ==================== LIVE MULTI-COURT MATCH MONITOR ==================== */
+.monitor-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.monitor-progress-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.monitor-progress-bar {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.2);
+  overflow: hidden;
+}
+
+.monitor-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f97316, #10b981);
+  transition: width 0.3s ease;
+}
+
+.monitor-court-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 540px) {
+  .monitor-court-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.monitor-court-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 13px;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-subtle);
+}
+
+.monitor-court-card.is-live {
+  border-color: rgba(239, 68, 68, 0.58);
+  background: linear-gradient(180deg, rgba(239, 68, 68, 0.1) 0%, var(--bg-surface) 100%);
+  box-shadow: 0 4px 16px rgba(239, 68, 68, 0.12);
+}
+
+.monitor-court-card.is-free {
+  border-color: rgba(16, 185, 129, 0.42);
+}
+
+.mcc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mcc-court {
+  font-size: 13.5px;
+  font-weight: 950;
+  color: var(--text-primary);
+}
+
+.mcc-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.mcc-score-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--bg-body);
+  border: 1px solid var(--border-subtle);
+}
+
+.mcc-team {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 850;
+  min-width: 0;
+}
+
+.mcc-team span:not(.team-dot) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mcc-team.right {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.mcc-score-num {
+  font-size: 16px;
+  font-weight: 950;
+  color: var(--accent-gold);
+  white-space: nowrap;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.mcc-score-num small {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+.mcc-serve-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.mcc-free-body {
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: var(--bg-body);
+  border: 1px dashed var(--border-subtle);
+}
+
+.mcc-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.mcc-actions .btn {
+  flex: 1;
+  padding: 6px 8px;
+  font-size: 11.5px;
+}
+
+/* ==========================================================================
+   FLUID MULTI-DEVICE RESPONSIVE ENGINE (PHONE • TABLET • LAPTOP • PC MONITOR)
+   ========================================================================== */
+
+/* Base fluid grid wrappers (Phone portrait default: 1 column) */
+.responsive-cards-grid,
+.admin-panels-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.schedule-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.schedule-team-select {
+  width: 100%;
+}
+
+/* Ensure cards inside multi-column grids fill cleanly without overflow */
+.responsive-cards-grid > *,
+.admin-panels-grid > * {
+  min-width: 0;
+  margin: 0;
+}
+
+.ties-grid > .tie-card,
+.teams-grid > .card,
+.hub-tours-grid > .hub-tour-card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.ties-grid > .tie-card .tie-actions,
+.hub-tours-grid > .hub-tour-card .tie-actions {
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+/* ---------- 1. TABLET PORTRAIT & LARGE PHABLETS (640px – 1023px) ---------- */
+@media (min-width: 640px) and (min-height: 561px) {
+  .app-shell {
+    max-width: 100%;
+    border-left: none;
+    border-right: none;
+    box-shadow: none;
+  }
+
+  .top-header {
+    height: 62px;
+    padding: 0 18px;
+  }
+
+  .brand-logo {
+    width: 40px;
+    height: 40px;
+  }
+
+  .brand-text h1 {
+    font-size: 15.5px;
+  }
+
+  .brand-sub {
+    font-size: 11.5px;
+  }
+
+  .main-content,
+  .main-content.viewport-locked {
+    padding: 14px 18px calc(var(--nav-height) + var(--safe-bottom) + 28px);
+    gap: 12px;
+  }
+
+  /* Floating pill dock navigation on Tablets */
+  .bottom-nav {
+    max-width: min(740px, calc(100vw - 24px));
+    bottom: max(10px, var(--safe-bottom));
+    height: 58px;
+    padding-bottom: 0;
+    border-radius: 18px;
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
+  }
+
+  .nav-item {
+    flex-direction: row;
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  .nav-item.active::before {
+    width: 44px;
+    height: 3px;
+  }
+
+  /* 2-Column Grids for Tablet */
+  .ties-grid,
+  .teams-grid,
+  .hub-tours-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 11px;
+  }
+
+  .schedule-toolbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .schedule-toolbar .filter-pills {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .schedule-team-select {
+    width: 240px;
+    flex-shrink: 0;
+  }
+
+  .excel-quick-bar .btn {
+    padding: 9px 10px;
+    font-size: 12.5px;
+  }
+
+  .kpi-grid {
+    gap: 10px;
+  }
+
+  .kpi-num {
+    font-size: 24px;
+  }
+
+  /* Crisp centered modals on Tablet & Desktop */
+  .modal-sheet {
+    max-width: min(580px, calc(100vw - 36px));
+    max-height: min(88dvh, 780px);
+    padding: 0 18px 18px;
+    gap: 12px;
+  }
+
+  .modal-sheet::before {
+    width: calc(100% + 36px);
+    margin: 0 -18px 0;
+  }
+
+  .modal-sheet .modal-header {
+    margin: 0 -18px;
+    padding: 12px 18px 10px;
+  }
+
+  .modal-sheet.modal-wide-landscape {
+    max-width: min(860px, calc(100vw - 36px));
+  }
+
+  .modal-sheet.modal-wide-landscape .coin-modal-grid {
+    display: grid;
+    grid-template-columns: 0.85fr 1.15fr;
+    align-items: center;
+    gap: 14px;
+  }
+}
+
+/* ---------- 2. TABLET LANDSCAPE & SMALL LAPTOP (860px+) ---------- */
+@media (min-width: 860px) and (min-height: 561px) {
+  .standings-grid,
+  .rules-grid,
+  .admin-panels-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  /* Pro 2-Column Broadcast Layout for Live 2.5D Court & Referee Console */
+  .play-grid-shell,
+  .spec-grid-shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1.38fr) minmax(320px, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      "court top"
+      "court actions";
+    gap: 12px 16px;
+    align-items: start;
+  }
+
+  .play-area-court {
+    position: sticky;
+    top: calc(var(--header-height) + 14px);
+    padding: 10px 12px 12px;
+  }
+
+  .play-area-top {
+    gap: 8px;
+  }
+
+  .play-area-actions {
+    gap: 8px;
+  }
+
+  .play-grid-shell .scoreboard-card {
+    padding: 10px 12px;
+  }
+
+  .play-grid-shell .score-number {
+    font-size: clamp(36px, 3.6vw, 50px);
+  }
+
+  .play-grid-shell .callout-value {
+    font-size: clamp(16px, 1.8vw, 22px);
+    padding: 5px 10px;
+  }
+
+  .play-grid-shell .team-score-name {
+    font-size: 13.5px;
+  }
+
+  .play-grid-shell .ref-big-btn {
+    min-height: 76px;
+    padding: 10px 12px;
+  }
+
+  .play-grid-shell .ref-big-btn .big-main {
+    font-size: 16.5px;
+  }
+
+  .play-grid-shell .ref-big-btn .big-sub {
+    font-size: 11.5px;
+  }
+
+  .play-grid-shell .util-btn {
+    padding: 8px 6px;
+    font-size: 11px;
+  }
+
+  .play-grid-shell .court-legend-bar {
+    font-size: 12px;
+    padding: 7px 6px 3px;
+  }
+
+  .play-grid-shell .mini-chip-btn {
+    padding: 6px 10px;
+    font-size: 11.5px;
+  }
+
+  .play-grid-shell .tie-select {
+    font-size: 12.5px;
+    padding: 7px 10px;
+  }
+
+  .play-grid-shell .slot-pill {
+    padding: 6px 4px;
+    font-size: 11px;
+  }
+
+  /* Tournament showcase banner expands naturally on wide screens */
+  .showcase-banner {
+    max-height: 280px;
+  }
+}
+
+/* ---------- 3. DESKTOP / LAPTOP / PC MONITOR (1024px+) ---------- */
+@media (min-width: 1024px) and (min-height: 561px) {
+  :root {
+    --header-height: 64px;
+  }
+
+  .app-shell {
+    max-width: 1380px;
+    width: 100%;
+    margin: 0 auto;
+    border-left: 1px solid var(--border-subtle);
+    border-right: 1px solid var(--border-subtle);
+    box-shadow: 0 0 80px rgba(0, 0, 0, 0.45);
+  }
+
+  .top-header {
+    order: 1;
+    height: 64px;
+    padding: 0 24px;
+  }
+
+  .brand-logo {
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
+  }
+
+  .brand-text h1 {
+    font-size: 17px;
+  }
+
+  .brand-sub {
+    font-size: 12px;
+  }
+
+  .icon-pill-btn {
+    height: 36px;
+    padding: 0 13px;
+    font-size: 12.5px;
+  }
+
+  /* Convert bottom mobile bar into sleek Desktop Top Navigation Bar */
+  .bottom-nav {
+    order: 2;
+    position: sticky;
+    top: 64px;
+    left: auto;
+    bottom: auto;
+    transform: none;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    border-radius: 0;
+    border-top: none;
+    border-left: none;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+    box-shadow: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 7px 24px;
+    z-index: 38;
+  }
+
+  .bottom-nav.hidden {
+    display: none;
+  }
+
+  .bottom-nav .nav-item {
+    flex-direction: row;
+    gap: 7px;
+    padding: 7px 18px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 800;
+    border: 1px solid transparent;
+    transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  }
+
+  .bottom-nav .nav-item.active {
+    background: rgba(249, 115, 22, 0.16);
+    color: var(--accent-tiger);
+    border-color: rgba(249, 115, 22, 0.48);
+  }
+
+  .bottom-nav .nav-item.active::before {
+    display: none;
+  }
+
+  body.outdoor-mode .bottom-nav {
+    border-top: none;
+    border-bottom: 1.5px solid var(--border-strong);
+  }
+
+  body.outdoor-mode .bottom-nav .nav-item.active {
+    background: #ffedd5;
+    border-color: #ea580c;
+  }
+
+  /* Spacious Desktop Content Canvas (no bottom-nav reserve needed) */
+  .main-content,
+  .main-content.viewport-locked {
+    order: 3;
+    min-height: calc(100dvh - 114px);
+    padding: 18px 24px 36px;
+    gap: 14px;
+  }
+
+  .card {
+    padding: 15px 16px;
+  }
+
+  .section-title {
+    font-size: 16px;
+  }
+
+  /* Sticky 2.5D Court aligned below Header + Desktop Nav */
+  .play-grid-shell,
+  .spec-grid-shell {
+    grid-template-columns: minmax(0, 1.58fr) minmax(360px, 440px);
+    gap: 14px 20px;
+  }
+
+  .play-area-court {
+    top: 126px;
+    padding: 12px 14px 14px;
+  }
+
+  /* Multi-court live monitor expands up to 4 courts across on PC */
+  .monitor-court-grid {
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 11px;
+  }
+
+  /* Bracket Tree breathes cleanly on PC */
+  .bk-tree-grid {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .toast {
+    bottom: 24px;
+    font-size: 13px;
+    padding: 10px 18px;
+  }
+}
+
+/* ---------- 4. WIDE DESKTOP / FULL HD+ (1220px+) ---------- */
+@media (min-width: 1220px) and (min-height: 561px) {
+  .ties-grid,
+  .teams-grid,
+  .hub-tours-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 13px;
+  }
+
+  .play-grid-shell,
+  .spec-grid-shell {
+    grid-template-columns: minmax(0, 1.65fr) minmax(380px, 450px);
+    gap: 14px 22px;
+  }
+}
+
+/* ---------- 5. DESKTOP MOUSE HOVER POLISH ---------- */
+@media (hover: hover) and (pointer: fine) {
+  .bottom-nav .nav-item:hover:not(.active) {
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-primary);
+  }
+
+  body.outdoor-mode .bottom-nav .nav-item:hover:not(.active) {
+    background: #f1f5f9;
+  }
+
+  .icon-pill-btn:hover,
+  .btn:hover:not(:disabled),
+  .mini-chip-btn:hover,
+  .pill-tab:hover,
+  .ref-court-pill:hover:not(.is-locked-court) {
+    filter: brightness(1.08);
+    border-color: var(--accent-tiger);
+  }
+
+  .hub-tour-card:hover,
+  .tie-card:hover,
+  .monitor-court-card:hover {
+    border-color: rgba(249, 115, 22, 0.52);
+  }
 }

@@ -48,6 +48,11 @@ import {
   buildTournamentLinks,
 } from './portal.js';
 import {
+  downloadAthleteTemplateExcel,
+  parseAthleteExcelFile,
+  exportTournamentExcel,
+} from './excel.js';
+import {
   DEFAULT_DEMO_SLUG,
   getSlugFromUrl,
   loadLocalTournament,
@@ -431,6 +436,110 @@ function openConfirmModal({
 }
 
 /**
+ * PIN-Protected Confirmation Popup (matching Obsidian + Tiger Amber UI)
+ * Prevents accidental resets of match scores or tournament data.
+ */
+function openPinProtectedConfirmModal({
+  title = 'Xác nhận bằng mã PIN',
+  message = '',
+  confirmLabel = 'Xác nhận đặt lại',
+  cancelLabel = 'Hủy bỏ',
+  allowRefereePin = false,
+  requireSuperAdmin = false,
+  onConfirm,
+}) {
+  const hintText = requireSuperAdmin
+    ? 'Nhập mã PIN Admin hệ thống để xác nhận xóa vĩnh viễn.'
+    : allowRefereePin
+    ? (auth.role === 'referee' && auth.referee?.pin
+        ? `Nhập mã PIN của ${auth.referee.name} (hoặc PIN Admin BTC) để xác nhận tránh bấm nhầm.`
+        : 'Nhập mã PIN Trọng tài hoặc PIN Admin BTC để xác nhận tránh bấm nhầm.')
+    : 'Nhập mã PIN Admin BTC để xác nhận thao tác đặt lại dữ liệu này.';
+
+  openModal(`
+    <div class="modal-header">
+      <h3>${Icons.key(18)} ${esc(title)}</h3>
+      <button class="close-modal-btn" data-close-modal>✕</button>
+    </div>
+    <div class="pin-protect-warning">
+      <span class="badge badge-danger" style="align-self:flex-start;">🔐 Bảo vệ chống bấm nhầm</span>
+      <p style="margin:0; font-size:12.5px; color:var(--text-primary); line-height:1.45;">${esc(message)}</p>
+    </div>
+    <div class="form-group">
+      <label class="form-label">${esc(hintText)}</label>
+      <input id="inputProtectedResetPin" type="password" inputmode="numeric" maxlength="10" class="form-input pin-input" placeholder="••••" autofocus />
+    </div>
+    <div id="protectedResetPinErr"></div>
+    <div class="form-row">
+      <button class="btn btn-secondary" data-close-modal>${esc(cancelLabel)}</button>
+      <button class="btn btn-danger" id="btnProtectedResetOk">${esc(confirmLabel)}</button>
+    </div>
+  `);
+
+  const inp = document.getElementById('inputProtectedResetPin');
+  const errSlot = document.getElementById('protectedResetPinErr');
+  setTimeout(() => inp?.focus(), 60);
+
+  const shakeError = (errMsg) => {
+    if (errSlot) errSlot.innerHTML = `<div class="validation-box error">${esc(errMsg)}</div>`;
+    SoundFX.fault();
+    const sheet = modalRoot.querySelector('.modal-sheet');
+    if (sheet) {
+      sheet.classList.remove('shake-error');
+      void sheet.offsetWidth;
+      sheet.classList.add('shake-error');
+    }
+    if (inp) {
+      inp.classList.remove('input-error');
+      void inp.offsetWidth;
+      inp.classList.add('input-error');
+      inp.select();
+      inp.focus();
+    }
+  };
+
+  inp?.addEventListener('input', () => inp.classList.remove('input-error'));
+
+  const submit = async () => {
+    const pin = (inp?.value || '').trim();
+    if (!pin) {
+      shakeError('Vui lòng nhập mã PIN xác nhận!');
+      return;
+    }
+
+    let ok = false;
+    const slug = currentSlug || DEFAULT_DEMO_SLUG;
+    if (requireSuperAdmin) {
+      const r = await sync.verifyPin('superadmin', pin, store, slug);
+      ok = Boolean(r.ok);
+    } else {
+      const adminCheck = await sync.verifyPin('admin', pin, store, slug);
+      if (adminCheck.ok) {
+        ok = true;
+      } else if (allowRefereePin) {
+        if (auth.role === 'referee' && auth.referee?.pin) {
+          ok = pin === String(auth.referee.pin);
+        } else {
+          const refCheck = await sync.verifyPin('referee', pin, store, slug);
+          ok = Boolean(refCheck.ok);
+        }
+      }
+    }
+
+    if (!ok) {
+      shakeError('Sai mã PIN xác nhận! Thao tác đã bị hủy để tránh bấm nhầm.');
+      return;
+    }
+
+    closeModal();
+    if (onConfirm) await onConfirm();
+  };
+
+  document.getElementById('btnProtectedResetOk')?.addEventListener('click', submit);
+  inp?.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+}
+
+/**
  * Run automatic Group -> Serie A/B & Semi -> Final progression after match/tie finishes.
  */
 async function checkAndRunAutoProgression() {
@@ -672,10 +781,36 @@ function renderBottomNav() {
   });
 }
 
+function matchesCourtName(tieCourtName, targetCourt) {
+  if (!targetCourt) return true;
+  const a = String(tieCourtName || '').trim().toLowerCase();
+  const b = String(targetCourt || '').trim().toLowerCase();
+  if (!a || !b) return false;
+  return (
+    a === b ||
+    a.startsWith(`${b} `) ||
+    a.startsWith(`${b}(`) ||
+    a.startsWith(`${b}-`) ||
+    a.startsWith(`${b}:`)
+  );
+}
+
+function getLockedRefereeCourt() {
+  if (auth.role !== 'referee') return null;
+  const c = String(auth.referee?.court || '').trim();
+  if (!c || c === 'Tất cả sân') return null;
+  return c;
+}
+
+function isTieAllowedForCurrentReferee(tie) {
+  const locked = getLockedRefereeCourt();
+  if (!locked) return true;
+  return matchesCourtName(tie?.courtName, locked);
+}
+
 function pickTieForCourt(courtName) {
   if (!courtName) return null;
-  const target = courtName.toLowerCase();
-  const courtTies = store.ties.filter((t) => (t.courtName || '').toLowerCase().startsWith(target));
+  const courtTies = store.ties.filter((t) => matchesCourtName(t.courtName, courtName));
   if (!courtTies.length) return null;
   const liveTie = courtTies.find((t) => t.matches.some((m) => m.status === 'live'));
   if (liveTie) return liveTie;
@@ -1234,19 +1369,43 @@ function renderRefereeView() {
     return;
   }
 
-  const tie = getActiveTie();
+  const lockedCourt = getLockedRefereeCourt();
+  const allowedTies = lockedCourt
+    ? store.ties.filter((t) => matchesCourtName(t.courtName, lockedCourt))
+    : store.ties;
+
+  let tie = getActiveTie();
+  if (lockedCourt && (!tie || !matchesCourtName(tie.courtName, lockedCourt))) {
+    const picked = pickTieForCourt(lockedCourt);
+    if (picked) {
+      tie = picked;
+      prefs.activeTieId = picked.id;
+      const liveIdx = picked.matches.findIndex((m) => m.status === 'live');
+      const readyIdx = picked.matches.findIndex((m) => m.status !== 'finished');
+      prefs.activeMatchIdx = liveIdx !== -1 ? liveIdx : (readyIdx !== -1 ? readyIdx : 0);
+      saveLocalPrefs(prefs);
+    } else {
+      tie = null;
+    }
+  }
+
   if (!tie) {
     mainEl.innerHTML = `
       <div class="card" style="text-align:center; padding:28px 16px;">
-        <div style="font-size:38px;">⚖️</div>
-        <h3 style="margin:8px 0 6px;">Chưa có trận đấu nào</h3>
+        <div style="font-size:38px;">${lockedCourt ? '🔒' : '⚖️'}</div>
+        <h3 style="margin:8px 0 6px;">${lockedCourt ? `Chưa có trận nào trên ${esc(lockedCourt)}` : 'Chưa có trận đấu nào'}</h3>
         <p style="font-size:13px; color:var(--text-secondary); margin:0 0 14px;">
-          Admin BTC cần tạo đội và lịch thi đấu trước khi trọng tài điều hành.
+          ${lockedCourt
+            ? `Tài khoản <b>${esc(auth.referee?.name || 'Trọng tài')}</b> được phân công cố định tại <b>${esc(lockedCourt)}</b>. Các sân khác đã được khóa để tránh bấm nhầm.`
+            : 'Admin BTC cần tạo đội và lịch thi đấu trước khi trọng tài điều hành.'}
         </p>
-        ${isAdmin() ? `<button class="btn btn-primary" id="btnGoAdminFromRef">Đến Quản trị BTC</button>` : ''}
+        ${lockedCourt
+          ? `<button class="btn btn-secondary" id="btnGoSchedFromLockedRef">📋 Xem lịch tất cả sân (chỉ xem)</button>`
+          : (isAdmin() ? `<button class="btn btn-primary" id="btnGoAdminFromRef">Đến Quản trị BTC</button>` : '')}
       </div>
     `;
     document.getElementById('btnGoAdminFromRef')?.addEventListener('click', () => switchTab('admin'));
+    document.getElementById('btnGoSchedFromLockedRef')?.addEventListener('click', () => switchTab('schedule'));
     return;
   }
 
@@ -1271,7 +1430,7 @@ function renderRefereeView() {
   const servingTeamObj = match.servingTeam === 'A' ? teamA : teamB;
   const isPreMatch = match.status === 'ready' && match.scoreA === 0 && match.scoreB === 0;
 
-  const tieOptions = store.ties.map((t) => {
+  const tieOptions = allowedTies.map((t) => {
     const tA = getTeam(t.teamAId);
     const tB = getTeam(t.teamBId);
     const s = summarizeTie(t);
@@ -1372,23 +1531,33 @@ function renderRefereeView() {
 
   const allCourts = getCourtsList();
   const refsList = getRefereesList().filter((r) => r.active !== false);
-  const myAssignedCourt = auth.referee?.court && auth.referee.court !== 'Tất cả sân' ? auth.referee.court : '';
+  const myAssignedCourt = lockedCourt || '';
+
+  const refLockBannerHtml = lockedCourt ? `
+    <div class="ref-lock-banner">
+      <span>🔒 Phụ trách cố định: <b>${esc(lockedCourt)}</b>${auth.referee?.name ? ` • ${esc(auth.referee.name)}` : ''}</span>
+      <span class="badge badge-cyan" style="font-size:9.5px;">Đã khóa sân khác</span>
+    </div>
+  ` : '';
 
   const refCourtsBarHtml = `
     <div class="ref-courts-bar" aria-label="Chuyển nhanh theo sân">
       ${allCourts.map((cName) => {
         const courtTie = pickTieForCourt(cName);
         const isLiveCourt = Boolean(courtTie && courtTie.matches.some((m) => m.status === 'live'));
-        const isCurrentCourt = (tie.courtName || '').toLowerCase().startsWith(cName.toLowerCase());
-        const isMine = myAssignedCourt && cName.toLowerCase() === myAssignedCourt.toLowerCase();
-        const assignedRef = refsList.find((r) => (r.court || '').toLowerCase() === cName.toLowerCase());
+        const isCurrentCourt = matchesCourtName(tie.courtName, cName);
+        const isMine = myAssignedCourt && matchesCourtName(cName, myAssignedCourt);
+        const isLockedOut = Boolean(lockedCourt && !isMine);
+        const assignedRef = refsList.find((r) => matchesCourtName(r.court, cName));
         const shortRef = assignedRef ? assignedRef.name.replace(/^TT\.\s*/i, '') : '';
         return `
-          <button class="ref-court-pill ${isCurrentCourt ? 'active' : ''} ${isLiveCourt ? 'is-live' : ''} ${isMine ? 'is-mine' : ''}" data-ref-court="${esc(cName)}" title="${esc(cName)}${shortRef ? ` • ${esc(shortRef)}` : ''}">
+          <button class="ref-court-pill ${isCurrentCourt ? 'active' : ''} ${isLiveCourt ? 'is-live' : ''} ${isMine ? 'is-mine' : ''} ${isLockedOut ? 'is-locked-court' : ''}" data-ref-court="${esc(cName)}" data-locked-court="${isLockedOut ? '1' : '0'}" title="${esc(cName)}${isLockedOut ? ' (Đã khóa - khác sân phụ trách)' : (shortRef ? ` • ${esc(shortRef)}` : '')}">
             <span class="rcp-top">
-              ${isLiveCourt ? '<i class="live-dot"></i>' : ''}${esc(cName)}${isMine ? ' ★' : ''}
+              ${isLockedOut ? '🔒 ' : (isLiveCourt ? '<i class="live-dot"></i>' : '')}${esc(cName)}${isMine ? ' ★' : ''}
             </span>
-            ${shortRef ? `<span class="rcp-ref">${esc(shortRef)}</span>` : `<span class="rcp-ref">${courtTie ? 'Có lịch' : 'Trống'}</span>`}
+            ${isLockedOut
+              ? `<span class="rcp-ref">Đã khóa</span>`
+              : (shortRef ? `<span class="rcp-ref">${esc(shortRef)}</span>` : `<span class="rcp-ref">${courtTie ? 'Có lịch' : 'Trống'}</span>`)}
           </button>
         `;
       }).join('')}
@@ -1398,6 +1567,7 @@ function renderRefereeView() {
   mainEl.innerHTML = `
     <div class="play-grid-shell ref-grid-shell">
       <div class="play-area-top">
+        ${refLockBannerHtml}
         ${refCourtsBarHtml}
 
         <div class="tie-selector-bar">
@@ -1483,6 +1653,11 @@ function renderRefereeView() {
   `;
 
   const updateMatch = async (newState) => {
+    if (!isTieAllowedForCurrentReferee(tie)) {
+      SoundFX.fault();
+      showToast(`🔒 Bạn chỉ được điều hành ${getLockedRefereeCourt()}!`);
+      return;
+    }
     const wasFinished = tie.matches[mIdx].status === 'finished';
     if (auth.referee?.name && (!tie.refereeName || tie.refereeName === 'Trọng tài sân')) {
       tie.refereeName = auth.referee.name;
@@ -1498,6 +1673,11 @@ function renderRefereeView() {
   mainEl.querySelectorAll('[data-ref-court]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const cName = btn.dataset.refCourt;
+      if (btn.dataset.lockedCourt === '1') {
+        SoundFX.fault();
+        showToast(`🔒 Bạn chỉ điều hành ${lockedCourt} — đã khóa ${cName} tránh bấm nhầm!`);
+        return;
+      }
       const picked = pickTieForCourt(cName);
       if (!picked) {
         showToast(`${cName} hiện chưa có cặp đấu nào được xếp lịch`);
@@ -1625,17 +1805,21 @@ function openEventLogModal(tie, mIdx, readOnly = false) {
     </div>
     <div class="form-row">
       <button class="btn btn-secondary btn-sm" id="btnCopyLogPopupZalo">${Icons.log(14)} Copy biên bản Zalo</button>
-      ${!readOnly ? `<button class="btn btn-danger btn-sm" id="btnResetMatchPopup">${Icons.undo(14)} Đặt lại 0-0</button>` : `<button class="btn btn-primary btn-sm" data-close-modal>Đóng</button>`}
+      ${!readOnly ? `<button class="btn btn-danger btn-sm" id="btnResetMatchPopup">${Icons.key(14)} Đặt lại 0-0</button>` : `<button class="btn btn-primary btn-sm" data-close-modal>Đóng</button>`}
     </div>
   `);
 
   document.getElementById('btnCopyLogPopupZalo')?.addEventListener('click', () => copyText(buildTieReportText(tie), 'Đã sao chép biên bản Zalo!'));
   document.getElementById('btnResetMatchPopup')?.addEventListener('click', () => {
-    openConfirmModal({
-      title: 'Đặt lại tỷ số trận đấu',
-      message: 'Đặt lại toàn bộ tỷ số và diễn biến của trận này về 0 - 0?',
-      confirmLabel: 'Đặt lại về 0-0',
-      danger: true,
+    if (!isTieAllowedForCurrentReferee(tie)) {
+      showToast(`🔒 Bạn chỉ có quyền thao tác trên ${getLockedRefereeCourt()}!`);
+      return;
+    }
+    openPinProtectedConfirmModal({
+      title: 'Đặt lại tỷ số về 0 - 0',
+      message: `Xác nhận nhập mật khẩu PIN để đặt lại toàn bộ tỷ số & diễn biến của trận ${slot.shortLabel} (${match.scoreA}-${match.scoreB}) về 0 - 0.`,
+      confirmLabel: 'Xác nhận Reset 0-0',
+      allowRefereePin: true,
       onConfirm: async () => {
         SoundFX.undo();
         tie.matches[mIdx] = resetMatchState(tie.matches[mIdx]);
@@ -1643,6 +1827,451 @@ function openEventLogModal(tie, mIdx, readOnly = false) {
         await commitMatchChange(tie, mIdx);
         showToast('Đã đặt lại trận đấu về 0-0');
       },
+    });
+  });
+}
+
+// ==================== EXCEL IMPORT / TEMPLATE / EXPORT ====================
+async function handleDownloadExcelTemplate() {
+  const activeCat = getActiveCategory();
+  showToast('Đang tạo file mẫu Excel...');
+  try {
+    const res = await downloadAthleteTemplateExcel(activeCat);
+    showToast(`✅ Đã tải file mẫu: ${res.filename}`);
+  } catch (err) {
+    showToast(`⚠️ Lỗi tạo file mẫu: ${err?.message || err}`);
+  }
+}
+
+async function handleExportTournamentExcel() {
+  showToast('Đang xuất file Excel quản lý giải (4 sheet)...');
+  try {
+    const res = await exportTournamentExcel(store);
+    showToast(`✅ Đã xuất file: ${res.filename}`);
+  } catch (err) {
+    showToast(`⚠️ Lỗi xuất Excel: ${err?.message || err}`);
+  }
+}
+
+function openExcelImportModal() {
+  const activeCat = getActiveCategory();
+  const allCats = getCategoriesList();
+  let parsedData = null; // { entries, totalPlayers, warnings, fileName }
+  let importMode = 'append'; // 'append' | 'replace'
+  let errText = '';
+
+  const draw = () => {
+    const previewHtml = parsedData ? `
+      <div class="card" style="padding:10px; border-color:rgba(16,185,129,0.45);">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; margin-bottom:7px;">
+          <span style="font-weight:900; font-size:12.5px; color:var(--accent-emerald);">✅ Đọc file thành công: ${esc(parsedData.fileName)}</span>
+          <div style="display:flex; gap:5px;">
+            <span class="badge badge-cyan">${parsedData.entries.length} đội/cặp</span>
+            <span class="badge badge-amber">${parsedData.totalPlayers} VĐV</span>
+          </div>
+        </div>
+        <div class="excel-preview-wrap">
+          <table class="excel-preview-table">
+            <thead>
+              <tr>
+                <th>Bảng</th>
+                <th>Đội / Cặp</th>
+                <th>VĐV (${parsedData.totalPlayers})</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${parsedData.entries.slice(0, 10).map((e) => `
+                <tr>
+                  <td><b>${esc(e.group)}</b></td>
+                  <td><b>${esc(e.name)}</b></td>
+                  <td>${esc((e.players || []).map((p) => `${p.name} (${p.gender === 'F' ? 'Nữ' : 'Nam'})`).join(', '))}</td>
+                </tr>
+              `).join('')}
+              ${parsedData.entries.length > 10 ? `
+                <tr><td colspan="3" style="text-align:center; color:var(--text-muted);">... và ${parsedData.entries.length - 10} đội/cặp khác</td></tr>
+              ` : ''}
+            </tbody>
+          </table>
+        </div>
+        ${parsedData.warnings?.length ? `
+          <div style="font-size:11px; color:var(--accent-gold); margin-top:6px;">
+            ⚠️ Lưu ý: ${esc(parsedData.warnings.slice(0, 3).join(' • '))}
+          </div>
+        ` : ''}
+        <div class="form-group" style="margin-top:8px;">
+          <label class="form-label">Chế độ nhập dữ liệu</label>
+          <select id="selExcelImportMode" class="form-select">
+            <option value="append" ${importMode === 'append' ? 'selected' : ''}>➕ Thêm nối tiếp vào danh sách hiện có</option>
+            <option value="replace" ${importMode === 'replace' ? 'selected' : ''}>🔄 Thay thế toàn bộ danh sách của nội dung "${esc(activeCat.shortLabel)}"</option>
+          </select>
+        </div>
+      </div>
+    ` : '';
+
+    openModal(`
+      <div class="modal-header">
+        <h3>📊 Import Danh Sách VĐV Từ Excel</h3>
+        <button class="close-modal-btn" data-close-modal>✕</button>
+      </div>
+      <div style="font-size:12px; color:var(--text-secondary); line-height:1.45;">
+        Nội dung đang chọn: <b style="color:var(--accent-tiger);">${esc(activeCat.name)}</b>. Hỗ trợ định dạng <b>.xlsx, .xls, .csv</b> (tự động nhận diện cột tiếng Việt).
+      </div>
+      <div class="form-row">
+        <button class="btn btn-secondary btn-sm" id="btnModalDownloadTpl">📥 Bước 1: Tải file mẫu (.xlsx)</button>
+        <button class="btn btn-primary btn-sm" id="btnModalPickExcel">📂 Bước 2: Chọn file Excel</button>
+      </div>
+      <input type="file" id="inputExcelUpload" accept=".xlsx,.xls,.csv" style="display:none;" />
+      ${errText ? `<div class="validation-box error">${esc(errText)}</div>` : ''}
+      ${previewHtml}
+      <div class="form-row">
+        <button class="btn btn-secondary" data-close-modal>Đóng</button>
+        ${parsedData ? `<button class="btn btn-emerald" id="btnConfirmExcelImport">✅ Nhập ${parsedData.entries.length} đội/cặp</button>` : ''}
+      </div>
+    `);
+
+    document.getElementById('btnModalDownloadTpl')?.addEventListener('click', handleDownloadExcelTemplate);
+    document.getElementById('btnModalPickExcel')?.addEventListener('click', () => {
+      document.getElementById('inputExcelUpload')?.click();
+    });
+    document.getElementById('selExcelImportMode')?.addEventListener('change', (e) => {
+      importMode = e.target.value;
+    });
+    document.getElementById('inputExcelUpload')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      errText = '';
+      try {
+        const res = await parseAthleteExcelFile(file, activeCat, allCats);
+        parsedData = { ...res, fileName: file.name };
+        SoundFX.point();
+      } catch (err) {
+        parsedData = null;
+        errText = err?.message || 'Không đọc được file Excel!';
+        SoundFX.fault();
+      }
+      draw();
+    });
+
+    document.getElementById('btnConfirmExcelImport')?.addEventListener('click', async () => {
+      if (!parsedData?.entries?.length) return;
+      const runImport = async () => {
+        if (importMode === 'replace') {
+          const targetCatIds = new Set(parsedData.entries.map((x) => x.categoryId || activeCat.id));
+          store.teams = store.teams.filter((t) => !targetCatIds.has(t.categoryId || activeCat.id));
+        }
+        store.teams.push(...parsedData.entries);
+        closeModal();
+        await commitFullState(`✅ Đã import ${parsedData.entries.length} đội/cặp (${parsedData.totalPlayers} VĐV) từ Excel!`);
+        render();
+      };
+
+      if (importMode === 'replace') {
+        openPinProtectedConfirmModal({
+          title: 'Xác nhận thay thế danh sách VĐV',
+          message: `Thay thế toàn bộ danh sách cũ bằng ${parsedData.entries.length} đội/cặp (${parsedData.totalPlayers} VĐV) từ file "${parsedData.fileName}"?`,
+          confirmLabel: 'Xác nhận thay thế',
+          allowRefereePin: false,
+          onConfirm: runImport,
+        });
+      } else {
+        await runImport();
+      }
+    });
+  };
+
+  draw();
+}
+
+// ==================== LIVE MULTI-COURT MATCH MONITOR ====================
+function buildMatchMonitorInnerHtml(compact = false) {
+  const courts = getCourtsList();
+  const refs = getRefereesList().filter((r) => r.active !== false);
+  const totalTies = store.ties.length;
+  const completedTies = store.ties.filter((t) => summarizeTie(t).completed).length;
+  const liveTies = store.ties.filter((t) => t.matches.some((m) => m.status === 'live'));
+  const pendingTies = store.ties.filter((t) => !summarizeTie(t).completed && !t.matches.some((m) => m.status === 'live'));
+  const pct = totalTies ? Math.round((completedTies / totalTies) * 100) : 0;
+
+  const courtCardsHtml = courts.map((cName) => {
+    const assignedRef = refs.find((r) => matchesCourtName(r.court, cName));
+    const courtTies = store.ties.filter((t) => matchesCourtName(t.courtName, cName));
+    const liveTie = courtTies.find((t) => t.matches.some((m) => m.status === 'live'));
+    const nextQueuedTie = !liveTie ? courtTies.find((t) => !summarizeTie(t).completed) : null;
+
+    if (liveTie) {
+      const mIdx = liveTie.matches.findIndex((m) => m.status === 'live');
+      const m = liveTie.matches[mIdx] || liveTie.matches[0];
+      const tA = getTeam(liveTie.teamAId);
+      const tB = getTeam(liveTie.teamBId);
+      const sum = summarizeTie(liveTie);
+      const pos = getCourtPositions(m);
+      const mp = getMatchPointTeam(m);
+      const isTeam = !liveTie.formatType || liveTie.formatType === 'TEAM';
+      const slotLbl = isTeam ? (MATCH_SLOTS[mIdx]?.shortLabel || `T${mIdx + 1}`) : (liveTie.bestOf === 3 ? `Ván ${mIdx + 1}` : getCategoryOfTie(liveTie).shortLabel);
+      const canRefThis = isAdmin() || (auth.role === 'referee' && isTieAllowedForCurrentReferee(liveTie));
+
+      return `
+        <div class="monitor-court-card is-live">
+          <div class="mcc-head">
+            <span class="mcc-court">${esc(cName)}</span>
+            <span class="badge badge-danger"><i class="live-dot"></i>ĐANG ĐẤU</span>
+          </div>
+          <div class="mcc-meta">
+            <span>${esc(liveTie.roundLabel)} • ${esc(slotLbl)}</span>
+            <span>⚖️ ${esc(assignedRef?.name || liveTie.refereeName || 'Chưa gán TT')}</span>
+          </div>
+          <div class="mcc-score-row">
+            <div class="mcc-team">
+              <span class="team-dot" style="background:${tA.color}"></span>
+              <span>${esc(tA.shortName)}</span>
+            </div>
+            <div class="mcc-score-num">
+              ${m.scoreA} - ${m.scoreB}
+              ${isTeam || liveTie.bestOf === 3 ? `<small>(${sum.winsA}-${sum.winsB})</small>` : ''}
+            </div>
+            <div class="mcc-team right">
+              <span>${esc(tB.shortName)}</span>
+              <span class="team-dot" style="background:${tB.color}"></span>
+            </div>
+          </div>
+          <div class="mcc-serve-line">
+            <span>🟡 Giao: <b>${esc(pos.server.name)}</b></span>
+            ${mp ? `<span class="badge badge-amber" style="font-size:9px; padding:1px 5px;">⚡ MATCH POINT</span>` : `<span>🔵 Đỡ: ${esc(pos.receiver.name)}</span>`}
+          </div>
+          <div class="mcc-actions">
+            <button class="btn btn-secondary btn-sm" data-mon-watch="${liveTie.id}" data-mon-idx="${mIdx}">👁️ Xem 2.5D</button>
+            ${canRefThis ? `<button class="btn btn-primary btn-sm" data-mon-ref="${liveTie.id}" data-mon-idx="${mIdx}">⚖️ Vào bắt</button>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    const qA = nextQueuedTie ? getTeam(nextQueuedTie.teamAId) : null;
+    const qB = nextQueuedTie ? getTeam(nextQueuedTie.teamBId) : null;
+    return `
+      <div class="monitor-court-card is-free">
+        <div class="mcc-head">
+          <span class="mcc-court">${esc(cName)}</span>
+          <span class="badge badge-emerald">🟢 SÂN TRỐNG</span>
+        </div>
+        <div class="mcc-meta">
+          <span>⚖️ ${esc(assignedRef?.name || 'Chưa gán trọng tài')}</span>
+          <span>${courtTies.filter((t) => summarizeTie(t).completed).length}/${courtTies.length} xong</span>
+        </div>
+        <div class="mcc-free-body">
+          ${nextQueuedTie ? `
+            <div style="font-size:11.5px; color:var(--text-secondary);">Trận kế tiếp trên sân:</div>
+            <div style="font-size:12.5px; font-weight:900; margin-top:2px;">
+              <span style="color:${qA.color}">${esc(qA.shortName)}</span> vs <span style="color:${qB.color}">${esc(qB.shortName)}</span>
+            </div>
+          ` : `
+            <div style="font-size:12px; color:var(--text-muted);">
+              ${pendingTies.length ? `Còn ${pendingTies.length} trận chờ trong giải có thể đưa vào sân này.` : 'Sân đã hoàn tất lịch thi đấu.'}
+            </div>
+          `}
+        </div>
+        <div class="mcc-actions">
+          ${isAdmin() && (nextQueuedTie || pendingTies.length)
+            ? `<button class="btn btn-emerald btn-sm" data-mon-assign="${esc(cName)}" style="flex:1;">▶ Đưa trận vào sân</button>`
+            : (nextQueuedTie && auth.role === 'referee' && isTieAllowedForCurrentReferee(nextQueuedTie)
+              ? `<button class="btn btn-primary btn-sm" data-mon-ref="${nextQueuedTie.id}" data-mon-idx="0" style="flex:1;">⚖️ Bắt trận kế</button>`
+              : `<span style="font-size:11px; color:var(--text-muted); font-weight:700;">Sẵn sàng điều phối</span>`)}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div class="monitor-progress-wrap">
+      <div class="monitor-progress-top">
+        <span>Tiến độ giải: <b>${completedTies}/${totalTies}</b> cặp (${pct}%)</span>
+        <span>🔴 ${liveTies.length} sân LIVE • ⏳ ${pendingTies.length} chờ</span>
+      </div>
+      <div class="monitor-progress-bar">
+        <div class="monitor-progress-fill" style="width:${pct}%;"></div>
+      </div>
+    </div>
+    <div class="monitor-court-grid ${compact ? 'is-compact' : ''}">
+      ${courtCardsHtml}
+    </div>
+  `;
+}
+
+function bindMatchMonitorEvents(containerEl, onCloseBeforeNav = null) {
+  containerEl.querySelectorAll('[data-mon-watch]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tie = store.ties.find((t) => t.id === btn.dataset.monWatch);
+      const mIdx = Number(btn.dataset.monIdx || 0);
+      if (tie) openQuickCourtWatchModal(tie, mIdx);
+    });
+  });
+
+  containerEl.querySelectorAll('[data-mon-ref]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tie = store.ties.find((t) => t.id === btn.dataset.monRef);
+      if (!tie) return;
+      if (!isTieAllowedForCurrentReferee(tie)) {
+        showToast(`🔒 Bạn chỉ được bắt trận tại ${getLockedRefereeCourt()}!`);
+        return;
+      }
+      prefs.activeTieId = tie.id;
+      prefs.activeMatchIdx = Number(btn.dataset.monIdx || 0);
+      saveLocalPrefs(prefs);
+      if (onCloseBeforeNav) onCloseBeforeNav();
+      switchTab('referee');
+    });
+  });
+
+  containerEl.querySelectorAll('[data-mon-assign]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      openAssignMatchToCourtModal(btn.dataset.monAssign);
+    });
+  });
+}
+
+function openLiveMonitorModal() {
+  openModal(`
+    <div class="modal-header">
+      <h3>📡 Theo Dõi Trận Đấu Đa Sân (${getCourtsList().length} sân)</h3>
+      <button class="close-modal-btn" data-close-modal>✕</button>
+    </div>
+    <div id="liveMonitorModalBody">
+      ${buildMatchMonitorInnerHtml(true)}
+    </div>
+    <div class="form-row">
+      ${isAdmin() ? `<button class="btn btn-emerald btn-sm" id="btnMonitorExportExcel">📊 Xuất Excel quản lý</button>` : ''}
+      <button class="btn btn-secondary btn-sm" data-close-modal>Đóng</button>
+    </div>
+  `, 'modal-wide-landscape');
+
+  const body = document.getElementById('liveMonitorModalBody');
+  if (body) bindMatchMonitorEvents(body, closeModal);
+  document.getElementById('btnMonitorExportExcel')?.addEventListener('click', handleExportTournamentExcel);
+}
+
+function openQuickCourtWatchModal(tie, initialIdx = -1) {
+  const teamA = getTeam(tie.teamAId);
+  const teamB = getTeam(tie.teamBId);
+  const sum = summarizeTie(tie);
+  const isTeam = !tie.formatType || tie.formatType === 'TEAM';
+  const maxSlots = isTeam ? (sum.needsDecider ? 5 : 4) : (tie.matches?.length || 1);
+  let mIdx = initialIdx >= 0 && initialIdx < maxSlots
+    ? initialIdx
+    : Math.max(0, tie.matches.findIndex((m) => m.status === 'live'));
+
+  const draw = () => {
+    const match = tie.matches[mIdx] || tie.matches[0];
+    const pos = getCourtPositions(match);
+    const courtSvg = renderCourt25D({
+      matchState: match,
+      teamA,
+      teamB,
+      outdoorMode: Boolean(prefs.outdoorMode),
+      branding: store.branding,
+      tournamentName: store.tournamentName,
+    });
+    const slotBtns = maxSlots > 1 ? `
+      <div class="match-slots-strip" style="grid-template-columns:repeat(${maxSlots}, 1fr);">
+        ${Array.from({ length: maxSlots }).map((_, i) => {
+          const mm = tie.matches[i];
+          const lbl = isTeam ? (MATCH_SLOTS[i]?.shortLabel || `T${i + 1}`) : `Ván ${i + 1}`;
+          return `
+            <button class="slot-pill ${i === mIdx ? 'active' : ''} ${mm?.status === 'finished' ? 'finished' : ''}" data-qw-slot="${i}">
+              <span>${esc(lbl)}</span>
+              <span class="slot-score">${mm?.status === 'ready' && mm.scoreA === 0 && mm.scoreB === 0 ? '—' : `${mm.scoreA}-${mm.scoreB}`}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    ` : '';
+
+    openModal(`
+      <div class="modal-header">
+        <h3>👁️ ${esc(tie.courtName)} — ${esc(teamA.shortName)} vs ${esc(teamB.shortName)}</h3>
+        <button class="close-modal-btn" data-close-modal>✕</button>
+      </div>
+      ${slotBtns}
+      ${renderScoreboardSection(tie, mIdx, true)}
+      <div class="court-svg-wrap" style="max-height:240px;">${courtSvg}</div>
+      <div class="court-legend-bar" style="justify-content:center;">
+        <span><i class="legend-dot server"></i>Giao: <b>${esc(pos.server.name)}</b></span>
+        <span><i class="legend-dot receiver"></i>Đỡ: <b>${esc(pos.receiver.name)}</b></span>
+      </div>
+      <div class="form-row">
+        <button class="btn btn-secondary btn-sm" id="btnQwCopyZalo">📋 Copy Zalo</button>
+        <button class="btn btn-primary btn-sm" data-close-modal>Đóng</button>
+      </div>
+    `, 'modal-wide-landscape');
+
+    modalRoot.querySelectorAll('[data-qw-slot]').forEach((b) => {
+      b.addEventListener('click', () => { mIdx = Number(b.dataset.qwSlot); draw(); });
+    });
+    document.getElementById('btnQwCopyZalo')?.addEventListener('click', () => copyText(buildTieReportText(tie), 'Đã copy biên bản Zalo!'));
+  };
+
+  draw();
+}
+
+function openAssignMatchToCourtModal(courtName) {
+  const refs = getRefereesList().filter((r) => r.active !== false);
+  const courtRef = refs.find((r) => matchesCourtName(r.court, courtName));
+  const candidates = store.ties
+    .filter((t) => !summarizeTie(t).completed && !t.matches.some((m) => m.status === 'live'))
+    .sort((a, b) => {
+      const aMatch = matchesCourtName(a.courtName, courtName) ? 0 : 1;
+      const bMatch = matchesCourtName(b.courtName, courtName) ? 0 : 1;
+      return aMatch - bMatch;
+    });
+
+  if (!candidates.length) {
+    showToast('Hiện không còn trận chờ nào để đưa vào sân!');
+    return;
+  }
+
+  openModal(`
+    <div class="modal-header">
+      <h3>▶ Đưa Trận Vào ${esc(courtName)}</h3>
+      <button class="close-modal-btn" data-close-modal>✕</button>
+    </div>
+    <p style="margin:0; font-size:12px; color:var(--text-secondary);">
+      Chọn trận chờ bên dưới để gán ngay vào <b>${esc(courtName)}</b>${courtRef ? ` (Trọng tài: <b>${esc(courtRef.name)}</b>)` : ''}:
+    </p>
+    <div style="display:flex; flex-direction:column; gap:7px; max-height:52dvh; overflow-y:auto;">
+      ${candidates.map((t) => {
+        const tA = getTeam(t.teamAId);
+        const tB = getTeam(t.teamBId);
+        const cat = getCategoryOfTie(t);
+        const isAlreadyHere = matchesCourtName(t.courtName, courtName);
+        return `
+          <div class="ref-admin-row">
+            <div style="min-width:0; flex:1;">
+              <div style="font-size:11px; color:var(--text-secondary); font-weight:700;">
+                [${esc(cat.shortLabel)}] ${esc(t.roundLabel)} • ${isAlreadyHere ? `<b style="color:var(--accent-emerald);">${esc(t.courtName)}</b>` : esc(t.courtName)}
+              </div>
+              <div style="font-weight:900; font-size:13px; margin-top:2px;">
+                <span style="color:${tA.color}">${esc(tA.shortName)}</span> vs <span style="color:${tB.color}">${esc(tB.shortName)}</span>
+              </div>
+            </div>
+            <button class="btn btn-emerald btn-sm" data-pick-assign-tie="${t.id}">Vào sân</button>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `);
+
+  modalRoot.querySelectorAll('[data-pick-assign-tie]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const tie = store.ties.find((t) => t.id === btn.dataset.pickAssignTie);
+      if (!tie) return;
+      tie.courtName = courtName;
+      if (courtRef?.name) tie.refereeName = courtRef.name;
+      prefs.activeTieId = tie.id;
+      const nextUnfin = tie.matches.findIndex((m) => m.status !== 'finished');
+      prefs.activeMatchIdx = nextUnfin !== -1 ? nextUnfin : 0;
+      saveLocalPrefs(prefs);
+      closeModal();
+      await commitFullState(`Đã điều phối trận vào ${courtName}!`);
+      render();
     });
   });
 }
@@ -1698,6 +2327,33 @@ function renderAdminDashboard() {
         <div class="kpi-lbl">Cặp xong</div>
       </div>
     </div>
+
+    <!-- Live Multi-Court Match Monitor -->
+    <section class="card" id="adminMatchMonitorCard" style="border-color:rgba(249,115,22,0.45);">
+      <div class="section-header" style="margin-bottom:8px;">
+        <h3 class="section-title" style="font-size:14px;">📡 Theo Dõi Trận Đấu Trực Tiếp (${getCourtsList().length} sân)</h3>
+        <button class="btn btn-secondary btn-sm" id="btnAdminMonitorFullscreen">🔍 Mở rộng</button>
+      </div>
+      ${buildMatchMonitorInnerHtml(false)}
+    </section>
+
+    <!-- Admin Management Panels (Auto 2-Column on Tablet & Desktop) -->
+    <div class="admin-panels-grid">
+    <!-- Excel Athlete Management (Template, Import, 4-Sheet Export) -->
+    <section class="card" style="border-color:rgba(16,185,129,0.45);">
+      <div class="section-header" style="margin-bottom:6px;">
+        <h3 class="section-title" style="font-size:14px;">📊 Quản Lý VĐV & Báo Cáo Excel (.xlsx)</h3>
+        <span class="badge badge-emerald">${esc(getActiveCategory().shortLabel)}</span>
+      </div>
+      <div style="font-size:11.5px; color:var(--text-secondary); margin-bottom:8px;">
+        Tải file mẫu để điền VĐV, nhập nhanh hàng loạt từ Excel hoặc xuất trọn bộ 4 sheet (VĐV, Lịch & Kết quả, BXH, Theo dõi sân).
+      </div>
+      <div class="excel-quick-bar">
+        <button class="btn btn-secondary btn-sm" id="btnAdminExcelTemplate">📥 Tạo file mẫu</button>
+        <button class="btn btn-primary btn-sm" id="btnAdminExcelImport">📤 Import VĐV</button>
+        <button class="btn btn-emerald btn-sm" id="btnAdminExcelExport">📊 Xuất Excel (4 sheet)</button>
+      </div>
+    </section>
 
     <!-- White-Label Branding, Logo & Theme Studio -->
     ${renderBrandingStudioCard(store)}
@@ -1877,20 +2533,28 @@ function renderAdminDashboard() {
       </div>
     </section>
 
-    <!-- Data Backup & Reset -->
+    <!-- Data Backup & Reset (PIN Protected) -->
     <section class="card">
-      <h3 class="section-title" style="margin-bottom:8px; font-size:14px;">💾 Sao lưu & Khởi tạo dữ liệu</h3>
+      <h3 class="section-title" style="margin-bottom:8px; font-size:14px;">💾 Sao lưu & Khởi tạo dữ liệu (Có khóa PIN)</h3>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px;">
         <button class="btn btn-secondary btn-sm" id="btnExportJson">⬇️ Xuất JSON</button>
         <button class="btn btn-secondary btn-sm" id="btnImportJson">⬆️ Nhập JSON</button>
-        <button class="btn btn-secondary btn-sm" id="btnLoadSample">🔄 Nạp giải mẫu</button>
-        <button class="btn btn-danger btn-sm" id="btnClearAll">🧹 Tạo giải mới trống</button>
+        <button class="btn btn-secondary btn-sm" id="btnLoadSample">🔐 Nạp giải mẫu</button>
+        <button class="btn btn-danger btn-sm" id="btnClearAll">🔐 Reset tạo giải trống</button>
       </div>
       <input type="file" id="fileImportJson" accept=".json" style="display:none;" />
     </section>
+    </div>
   `;
 
   document.getElementById('btnBackToPlatformHub')?.addEventListener('click', () => openPlatformHubView(true));
+
+  const monitorCardEl = document.getElementById('adminMatchMonitorCard');
+  if (monitorCardEl) bindMatchMonitorEvents(monitorCardEl);
+  document.getElementById('btnAdminMonitorFullscreen')?.addEventListener('click', openLiveMonitorModal);
+  document.getElementById('btnAdminExcelTemplate')?.addEventListener('click', handleDownloadExcelTemplate);
+  document.getElementById('btnAdminExcelImport')?.addEventListener('click', openExcelImportModal);
+  document.getElementById('btnAdminExcelExport')?.addEventListener('click', handleExportTournamentExcel);
 
   bindBrandingStudioEvents({
     store,
@@ -2018,10 +2682,12 @@ function renderAdminDashboard() {
     btn.addEventListener('click', () => {
       const ref = getRefereesList().find((r) => r.id === btn.dataset.copyRefPersonal);
       if (!ref) return;
-      const personalUrl = dbQuery
-        ? `${baseUrl}?login=referee&ref=${encodeURIComponent(ref.id)}&${dbQuery}`
-        : `${baseUrl}?login=referee&ref=${encodeURIComponent(ref.id)}`;
-      const msg = `⚖️ Mời ${ref.name} điều hành ${ref.court || 'sân thi đấu'} — ${store.tournamentName}\n🔗 Link: ${personalUrl}\n🔑 Mã PIN riêng: ${ref.pin}`;
+      const sep = links.referee.includes('?') ? '&' : '?';
+      const personalUrl = `${links.referee}${sep}ref=${encodeURIComponent(ref.id)}`;
+      const lockNote = ref.court && ref.court !== 'Tất cả sân'
+        ? `🔒 Khóa cố định: ${ref.court} (tránh bấm nhầm sân khác)`
+        : 'Trọng tài lưu động (Tất cả sân)';
+      const msg = `⚖️ Mời ${ref.name} điều hành ${ref.court || 'sân thi đấu'} — ${store.tournamentName}\n${lockNote}\n🔗 Link: ${personalUrl}\n🔑 Mã PIN riêng: ${ref.pin}`;
       copyText(msg, `Đã copy link & PIN cho ${ref.name}!`);
     });
   });
@@ -2132,13 +2798,15 @@ function renderAdminDashboard() {
   });
 
   document.getElementById('btnLoadSample')?.addEventListener('click', () => {
-    openConfirmModal({
-      title: 'Khôi phục dữ liệu mẫu',
-      message: 'Khôi phục giải mẫu 8 đội (Bảng A & B → Serie A & Serie B)? Dữ liệu hiện tại sẽ được thay thế.',
-      confirmLabel: 'Nạp giải mẫu',
+    openPinProtectedConfirmModal({
+      title: 'Khôi phục dữ liệu giải mẫu',
+      message: 'Khôi phục giải mẫu 8 đội (Bảng A & B → Serie A & Serie B)? Toàn bộ dữ liệu đội & tỷ số hiện tại sẽ bị thay thế!',
+      confirmLabel: 'Xác nhận nạp giải mẫu',
+      allowRefereePin: false,
       onConfirm: async () => {
         const currentPins = store.pins || { adminPin: '8888', refereePin: '1111' };
-        store = createSampleTournament();
+        const slugKeep = currentSlug || store.slug || DEFAULT_DEMO_SLUG;
+        store = createSampleTournament(slugKeep);
         store.pins = currentPins;
         prefs.activeTieId = 'tie_a1';
         prefs.activeMatchIdx = 3;
@@ -2150,16 +2818,17 @@ function renderAdminDashboard() {
   });
 
   document.getElementById('btnClearAll')?.addEventListener('click', () => {
-    openConfirmModal({
-      title: 'Tạo giải mới trống',
-      message: 'Xóa toàn bộ đội, VĐV và lịch thi đấu để khởi tạo giải mới từ đầu?',
-      confirmLabel: 'Xóa & Tạo mới',
-      danger: true,
+    openPinProtectedConfirmModal({
+      title: 'Reset & Tạo giải mới trống',
+      message: 'Xóa toàn bộ đội, VĐV và lịch thi đấu hiện tại để khởi tạo giải mới từ đầu? Không thể hoàn tác nếu chưa sao lưu!',
+      confirmLabel: 'Xác nhận Reset giải',
+      allowRefereePin: false,
       onConfirm: async () => {
         const currentPins = store.pins || { adminPin: '8888', refereePin: '1111' };
-        store = createEmptyStore();
+        const slugKeep = currentSlug || store.slug || DEFAULT_DEMO_SLUG;
+        store = createEmptyStore(slugKeep);
         store.pins = currentPins;
-        await commitFullState('Đã tạo giải mới trống!');
+        await commitFullState('Đã reset và tạo giải mới trống!');
         render();
       },
     });
@@ -2172,8 +2841,10 @@ function renderScheduleView() {
   const multiCat = getCategoriesList().length > 1;
   const catTeams = multiCat ? store.teams.filter((t) => !t.categoryId || t.categoryId === activeCat.id) : store.teams;
 
+  const lockedCourt = getLockedRefereeCourt();
   const filtered = store.ties.filter((t) => {
     if (multiCat && t.categoryId && t.categoryId !== activeCat.id) return false;
+    if (scheduleFilter === 'mycourt' && lockedCourt && !matchesCourtName(t.courtName, lockedCourt)) return false;
     if (scheduleFilter === 'live' && !t.matches.some((m) => m.status === 'live')) return false;
     if ((scheduleFilter === 'group' || scheduleFilter === 'knockout') && t.stage !== scheduleFilter) return false;
     if (scheduleTeamFilter && t.teamAId !== scheduleTeamFilter && t.teamBId !== scheduleTeamFilter) return false;
@@ -2234,11 +2905,19 @@ function renderScheduleView() {
         <button class="btn btn-primary btn-sm" data-watch-tie="${tie.id}" style="flex:1;">👁️ Xem trực tiếp sân 2.5D</button>
       `;
     } else if (auth.role === 'referee') {
-      actionsHtml = `
-        <button class="btn btn-primary btn-sm" data-officiate="${tie.id}">⚖️ Bắt trận</button>
-        ${isTeamTie ? `<button class="btn btn-secondary btn-sm" data-lineup="${tie.id}">📝 Đội hình</button>` : ''}
-        <button class="btn btn-secondary btn-sm" data-copy-tie="${tie.id}">📋 Zalo</button>
-      `;
+      const canOfficiate = isTieAllowedForCurrentReferee(tie);
+      if (canOfficiate) {
+        actionsHtml = `
+          <button class="btn btn-primary btn-sm" data-officiate="${tie.id}">⚖️ Bắt trận</button>
+          ${isTeamTie ? `<button class="btn btn-secondary btn-sm" data-lineup="${tie.id}">📝 Đội hình</button>` : ''}
+          <button class="btn btn-secondary btn-sm" data-copy-tie="${tie.id}">📋 Zalo</button>
+        `;
+      } else {
+        actionsHtml = `
+          <button class="btn btn-secondary btn-sm" data-watch-readonly-tie="${tie.id}" style="flex:1;">🔒 Sân khác • 👁️ Chỉ xem</button>
+          <button class="btn btn-secondary btn-sm" data-copy-tie="${tie.id}">📋 Zalo</button>
+        `;
+      }
     } else {
       actionsHtml = `
         <button class="btn btn-primary btn-sm" data-officiate="${tie.id}">⚖️ Bắt trận</button>
@@ -2276,7 +2955,8 @@ function renderScheduleView() {
   mainEl.innerHTML = `
     <div class="section-header">
       <h2 class="section-title">${Icons.paddle(19)} ${isAdmin() ? 'Quản Lý Lịch & Sân' : 'Lịch Thi Đấu & Kết Quả'} (${filtered.length})</h2>
-      <div style="display:flex; gap:6px;">
+      <div style="display:flex; gap:5px; flex-wrap:wrap;">
+        <button class="btn btn-secondary btn-sm" id="btnOpenLiveMonitorFromSched">📡 Theo dõi sân</button>
         <button class="btn btn-secondary btn-sm" id="btnQuickBracketFromSched">${Icons.bracket(14)} Sơ đồ cây</button>
         ${isAdmin() ? `<button class="btn btn-primary btn-sm" id="btnAddTie">+ Tạo cặp</button>` : ''}
       </div>
@@ -2284,22 +2964,37 @@ function renderScheduleView() {
 
     ${renderCategorySwitcherHtml()}
 
-    <div class="filter-pills">
-      <button class="pill-tab ${scheduleFilter === 'all' ? 'active' : ''}" data-filter="all">Tất cả</button>
-      <button class="pill-tab ${scheduleFilter === 'live' ? 'active' : ''}" data-filter="live">🔴 Đang đấu</button>
-      <button class="pill-tab ${scheduleFilter === 'group' ? 'active' : ''}" data-filter="group">Vòng bảng</button>
-      <button class="pill-tab ${scheduleFilter === 'knockout' ? 'active' : ''}" data-filter="knockout">Loại TT</button>
+    ${lockedCourt ? `
+      <div class="ref-lock-banner" style="margin-bottom:2px;">
+        <span>🔒 Bạn phụ trách cố định <b>${esc(lockedCourt)}</b> — Các sân khác chỉ xem</span>
+        <button class="btn btn-secondary btn-sm" id="btnFilterMyCourtQuick" style="padding:3px 8px; font-size:10.5px;">🎯 Chỉ ${esc(lockedCourt)}</button>
+      </div>
+    ` : ''}
+
+    <div class="schedule-toolbar">
+      <div class="filter-pills">
+        <button class="pill-tab ${scheduleFilter === 'all' ? 'active' : ''}" data-filter="all">Tất cả</button>
+        ${lockedCourt ? `<button class="pill-tab ${scheduleFilter === 'mycourt' ? 'active' : ''}" data-filter="mycourt">🎯 ${esc(lockedCourt)}</button>` : ''}
+        <button class="pill-tab ${scheduleFilter === 'live' ? 'active' : ''}" data-filter="live">🔴 Đang đấu</button>
+        <button class="pill-tab ${scheduleFilter === 'group' ? 'active' : ''}" data-filter="group">Vòng bảng</button>
+        <button class="pill-tab ${scheduleFilter === 'knockout' ? 'active' : ''}" data-filter="knockout">Loại TT</button>
+      </div>
+
+      <select id="selectTeamFilter" class="form-select schedule-team-select" style="padding:7px 10px; font-size:12.5px;">
+        ${teamFilterOpts}
+      </select>
     </div>
 
-    <select id="selectTeamFilter" class="form-select" style="padding:7px 10px; font-size:12.5px;">
-      ${teamFilterOpts}
-    </select>
-
-    ${cardsHtml || `<div class="card" style="text-align:center; color:var(--text-secondary);">Chưa có trận đấu nào cho nội dung <b>${esc(activeCat.name)}</b>.</div>`}
+    ${cardsHtml ? `<div class="responsive-cards-grid ties-grid">${cardsHtml}</div>` : `<div class="card" style="text-align:center; color:var(--text-secondary);">Chưa có trận đấu nào cho nội dung <b>${esc(activeCat.name)}</b>.</div>`}
   `;
 
   bindCategorySwitcher(mainEl);
 
+  document.getElementById('btnFilterMyCourtQuick')?.addEventListener('click', () => {
+    scheduleFilter = scheduleFilter === 'mycourt' ? 'all' : 'mycourt';
+    render();
+  });
+  document.getElementById('btnOpenLiveMonitorFromSched')?.addEventListener('click', openLiveMonitorModal);
   document.getElementById('btnAddTie')?.addEventListener('click', openCreateTieModal);
   document.getElementById('btnQuickBracketFromSched')?.addEventListener('click', () => {
     standingsSubTab = 'bracket';
@@ -2330,6 +3025,11 @@ function renderScheduleView() {
     b.addEventListener('click', () => {
       const tie = store.ties.find((t) => t.id === b.dataset.officiate);
       if (!tie) return;
+      if (!isTieAllowedForCurrentReferee(tie)) {
+        SoundFX.fault();
+        showToast(`🔒 Tài khoản của bạn chỉ bắt trận tại ${getLockedRefereeCourt()}!`);
+        return;
+      }
       prefs.activeTieId = tie.id;
       const sum = summarizeTie(tie);
       const liveIdx = tie.matches.findIndex((m) => m.status === 'live');
@@ -2340,10 +3040,23 @@ function renderScheduleView() {
     });
   });
 
+  mainEl.querySelectorAll('[data-watch-readonly-tie]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const tie = store.ties.find((t) => t.id === b.dataset.watchReadonlyTie);
+      if (tie) openQuickCourtWatchModal(tie);
+    });
+  });
+
   mainEl.querySelectorAll('[data-lineup]').forEach((b) => {
     b.addEventListener('click', () => {
       const tie = store.ties.find((t) => t.id === b.dataset.lineup);
-      if (tie) openLineupModal(tie);
+      if (!tie) return;
+      if (!isTieAllowedForCurrentReferee(tie)) {
+        SoundFX.fault();
+        showToast(`🔒 Tài khoản của bạn chỉ chỉnh đội hình tại ${getLockedRefereeCourt()}!`);
+        return;
+      }
+      openLineupModal(tie);
     });
   });
 
@@ -2563,7 +3276,7 @@ function renderStandingsView() {
       2 đội bằng điểm xét <b>Đối đầu trực tiếp</b>; ≥3 đội bằng điểm xét Mini-league (HS hiệp → HS điểm → Bốc thăm; tách còn 2 đội xét ngay Đối đầu trực tiếp).
     </div>
 
-    ${tablesHtml || `<div class="card" style="text-align:center; color:var(--text-secondary);">Chưa có bảng đấu nào.</div>`}
+    ${tablesHtml ? `<div class="responsive-cards-grid standings-grid">${tablesHtml}</div>` : `<div class="card" style="text-align:center; color:var(--text-secondary);">Chưa có bảng đấu nào.</div>`}
   `;
 
   bindCategorySwitcher(mainEl);
@@ -2682,10 +3395,19 @@ function renderTeamsView() {
 
     ${renderCategorySwitcherHtml()}
 
-    ${teamsHtml || `<div class="card" style="text-align:center; color:var(--text-secondary);">Chưa có ${esc(unitLabel)} nào cho nội dung <b>${esc(activeCat.name)}</b>. Nhấn "+ Thêm ${esc(unitLabel)}" để nhập!</div>`}
+    <div class="excel-quick-bar">
+      <button class="btn btn-secondary btn-sm" id="btnTeamsDownloadTpl">📥 File mẫu Excel</button>
+      <button class="btn btn-primary btn-sm" id="btnTeamsImportExcel">📤 Import Excel</button>
+      <button class="btn btn-emerald btn-sm" id="btnTeamsExportExcel">📊 Xuất Excel</button>
+    </div>
+
+    ${teamsHtml ? `<div class="responsive-cards-grid teams-grid">${teamsHtml}</div>` : `<div class="card" style="text-align:center; color:var(--text-secondary);">Chưa có ${esc(unitLabel)} nào cho nội dung <b>${esc(activeCat.name)}</b>. Nhấn "+ Thêm ${esc(unitLabel)}" hoặc "📤 Import Excel" để nhập nhanh!</div>`}
   `;
 
   bindCategorySwitcher(mainEl);
+  document.getElementById('btnTeamsDownloadTpl')?.addEventListener('click', handleDownloadExcelTemplate);
+  document.getElementById('btnTeamsImportExcel')?.addEventListener('click', openExcelImportModal);
+  document.getElementById('btnTeamsExportExcel')?.addEventListener('click', handleExportTournamentExcel);
   document.getElementById('btnNewTeam')?.addEventListener('click', () => openTeamEditorModal(null));
   mainEl.querySelectorAll('[data-edit-team]').forEach((b) => {
     b.addEventListener('click', () => {
@@ -2728,6 +3450,7 @@ function renderRulesView() {
       </section>
     `}
 
+    <div class="responsive-cards-grid rules-grid">
     <section class="card">
       <div style="font-size:12px; color:var(--text-secondary); margin-bottom:6px;">
         ⚖️ Áp dụng Luật Pickleball theo QĐ số 494/QĐ-TDTTVN (26/5/2025) • Bóng thi đấu: <b style="color:var(--text-primary);">${esc(store.ballInfo || 'BTC công bố')}</b>
@@ -2763,6 +3486,7 @@ function renderRulesView() {
         <li><b>Khởi đầu trận đôi:</b> Đọc tỷ số <span class="reg-highlight">0 - 0 - 2</span> (đội giao đầu có 1 lượt giao trước khi Side-Out).</li>
       </ul>
     </section>
+    </div>
   `;
   bindLightboxTriggers(mainEl);
 }
@@ -2845,6 +3569,10 @@ function openTimerModal(tie, mIdx) {
 }
 
 function openCoinTossModal(tie, mIdx) {
+  if (!isTieAllowedForCurrentReferee(tie)) {
+    showToast(`🔒 Bạn chỉ được thao tác trên ${getLockedRefereeCourt()}!`);
+    return;
+  }
   const m = tie.matches[mIdx];
   if (m.status !== 'ready' || m.scoreA > 0 || m.scoreB > 0) {
     showToast('Đã vào thi đấu — Đã khóa tung xu & chọn người giao/đỡ!');
@@ -3149,6 +3877,10 @@ function openCoinTossModal(tie, mIdx) {
 }
 
 function openForfeitModal(tie, mIdx) {
+  if (!isTieAllowedForCurrentReferee(tie)) {
+    showToast(`🔒 Bạn chỉ được thao tác trên ${getLockedRefereeCourt()}!`);
+    return;
+  }
   const teamA = getTeam(tie.teamAId);
   const teamB = getTeam(tie.teamBId);
   const pts = mIdx === 4 ? 21 : 15;
@@ -3189,6 +3921,10 @@ function openForfeitModal(tie, mIdx) {
 }
 
 function openLineupModal(tie) {
+  if (!isTieAllowedForCurrentReferee(tie)) {
+    showToast(`🔒 Bạn chỉ được chỉnh đội hình trên ${getLockedRefereeCourt()}!`);
+    return;
+  }
   const teamA = getTeam(tie.teamAId);
   const teamB = getTeam(tie.teamBId);
 
@@ -3654,7 +4390,7 @@ function openRefereeEditorModal(existingRef = null) {
 
       <div class="form-row">
         <div class="form-group">
-          <label class="form-label">Sân phụ trách</label>
+          <label class="form-label">Sân phụ trách (khóa theo sân)</label>
           <select id="edRefCourt" class="form-select">${courtOpts}</select>
         </div>
         <div class="form-group">
@@ -3664,6 +4400,9 @@ function openRefereeEditorModal(existingRef = null) {
             <option value="0" ${draft.active === false ? 'selected' : ''}>🔒 Tạm khóa</option>
           </select>
         </div>
+      </div>
+      <div style="font-size:11px; color:var(--accent-cyan); margin-top:-4px; line-height:1.4;">
+        🔒 Chọn cố định 1 sân (VD: Sân 1) sẽ khóa tài khoản chỉ chấm điểm trên sân đó, tránh bấm nhầm sang các sân khác.
       </div>
 
       <div class="form-row">
@@ -4239,11 +4978,11 @@ function render() {
       },
       onSuperAction: async (targetSlug, action, extra) => {
         if (action === 'delete') {
-          openConfirmModal({
-            title: 'Xóa giải đấu khỏi nền tảng',
+          openPinProtectedConfirmModal({
+            title: 'Xóa giải đấu khỏi hệ thống',
             message: `Xóa vĩnh viễn giải "${targetSlug}" cùng toàn bộ đội và trận đấu?`,
             confirmLabel: 'Xóa vĩnh viễn',
-            danger: true,
+            requireSuperAdmin: true,
             onConfirm: async () => {
               await sync.superAdminAction(targetSlug, 'delete', {}, superAuth.pin);
               const d = await sync.loadDirectory();
