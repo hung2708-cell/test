@@ -10,7 +10,7 @@ export const PLATFORM_CONFIG = {
 };
 
 // Link Firebase Realtime Database (VD: "https://pickleball1986-default-rtdb.asia-southeast1.firebasedatabase.app")
-export const FIREBASE_DB_URL = "";
+export const FIREBASE_DB_URL = "https://project-8590211306391539187-default-rtdb.asia-southeast1.firebasedatabase.app";
 
 // Tùy chọn Firebase Web API Key nếu bật đăng nhập Email/Password
 export const FIREBASE_API_KEY = "";

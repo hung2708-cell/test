@@ -38,10 +38,19 @@ export function getSlugFromUrl() {
 }
 
 export function normalizeFirebaseUrl(url) {
-  const s = String(url || '').trim().replace(/\/+$/, '');
+  let s = String(url || '').trim().replace(/\/+$/, '');
   if (!s) return '';
+  if (!/^https?:\/\//i.test(s) && /\.(firebasedatabase\.app|firebaseio\.com)/i.test(s)) {
+    s = `https://${s}`;
+  }
   if (!/^https:\/\/.+/.test(s)) return '';
-  return s.replace(/\.json$/i, '');
+  try {
+    const u = new URL(s);
+    if (u.hostname === 'console.firebase.google.com') return '';
+    return `${u.protocol}//${u.host}`;
+  } catch (_) {
+    return s.replace(/\.json$/i, '');
+  }
 }
 
 export function getConfiguredFirebaseUrl() {
@@ -1069,30 +1078,152 @@ export class SyncClient {
   }
 
   /**
+   * Test both READ and WRITE access on Firebase Realtime Database and return clear Vietnamese diagnostics.
+   * Also auto-resolves real Database URL if the user accidentally pastes a Firebase Console browser link!
+   */
+  async testFirebaseConnection(rawUrl) {
+    const trimmed = String(rawUrl || '').trim();
+    if (!trimmed) {
+      return { ok: false, error: 'Vui lòng dán đường dẫn Firebase Realtime Database URL!' };
+    }
+
+    const q = this._fbAuthQuery();
+    const probeSingle = async (clean) => {
+      try {
+        const readRes = await fetch(`${clean}/directory.json${q}`, { cache: 'no-store' });
+        if (readRes.status === 401 || readRes.status === 403) {
+          return {
+            ok: false,
+            foundDb: true,
+            cleanUrl: clean,
+            needsRules: true,
+            error: `Đã tìm thấy Database (${clean}) nhưng bị chặn quyền ĐỌC (HTTP 401/403)! Hãy vào tab Rules của Realtime Database, dán Rules chuẩn bên dưới rồi bấm Publish.`,
+          };
+        }
+        if (readRes.status === 404) {
+          return { ok: false, notFound: true, error: `Không tìm thấy Database (HTTP 404) tại ${clean}` };
+        }
+        if (!readRes.ok) {
+          return { ok: false, error: `Firebase trả về lỗi HTTP ${readRes.status}.` };
+        }
+
+        const pingUrl = `${clean}/directory/_healthcheck.json${q}`;
+        const writeRes = await fetch(pingUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ts: Date.now() }),
+        });
+        if (writeRes.status === 401 || writeRes.status === 403) {
+          return {
+            ok: false,
+            foundDb: true,
+            cleanUrl: clean,
+            needsRules: true,
+            error: `Đã tìm thấy Database (${clean}) nhưng bị chặn quyền GHI (HTTP 401/403)! Hãy dán Rules chuẩn cho "directory" & "tournaments" vào tab Rules rồi bấm Publish.`,
+          };
+        }
+        if (!writeRes.ok) {
+          return { ok: false, error: `Lỗi kiểm tra ghi Firebase (HTTP ${writeRes.status}).` };
+        }
+        await fetch(pingUrl, { method: 'DELETE' }).catch(() => {});
+        return { ok: true, cleanUrl: clean };
+      } catch (_) {
+        return { ok: false, networkErr: true, error: 'Không kết nối được tới Firebase URL.' };
+      }
+    };
+
+    // Smart auto-detection when user pastes https://console.firebase.google.com/project/.../database/<dbId>/data...
+    const consoleMatch = trimmed.match(/console\.firebase\.google\.com\/project\/[^/]+\/database\/([^/]+)/i);
+    if (consoleMatch) {
+      const dbId = consoleMatch[1];
+      const candidates = [
+        `https://${dbId}.asia-southeast1.firebasedatabase.app`,
+        `https://${dbId}.firebaseio.com`,
+        `https://${dbId}.europe-west1.firebasedatabase.app`,
+      ];
+      let foundRuleErr = null;
+      for (const cand of candidates) {
+        const r = await probeSingle(cand);
+        if (r.ok) return r;
+        if (r.foundDb) foundRuleErr = r;
+      }
+      if (foundRuleErr) return foundRuleErr;
+      return {
+        ok: false,
+        error: `Bạn đang dán link trang Firebase Console! Hãy nhìn bên dưới dòng chữ "Data" trong Firebase (cạnh biểu tượng 🔗) để copy đúng link có đuôi .firebasedatabase.app hoặc .firebaseio.com.`,
+      };
+    }
+
+    if (/console\.firebase\.google\.com/i.test(trimmed)) {
+      return {
+        ok: false,
+        error: 'Bạn đang dán link trang Firebase Console! Hãy vào Realtime Database → tab Data và copy link có đuôi ".firebasedatabase.app" (hoặc ".firebaseio.com").',
+      };
+    }
+
+    const clean = normalizeFirebaseUrl(trimmed);
+    if (!clean) {
+      return { ok: false, error: 'Đường dẫn không hợp lệ! Ví dụ đúng: https://ten-du-an-default-rtdb.asia-southeast1.firebasedatabase.app' };
+    }
+    return probeSingle(clean);
+  }
+
+  /**
    * Detect backend (Firebase > Local server.py > LocalStorage) and load platform tournament directory!
    */
   async loadDirectory() {
+    this.lastError = '';
     const localDirMap = loadLocalDirectory();
     const fbUrl = getConfiguredFirebaseUrl();
 
     if (fbUrl) {
       try {
-        const res = await fetch(`${fbUrl}/directory.json`, { cache: 'no-store' });
+        const q = this._fbAuthQuery();
+        const res = await fetch(`${fbUrl}/directory.json${q}`, { cache: 'no-store' });
         if (res.ok) {
           this.firebaseUrl = fbUrl;
           this.mode = 'firebase';
           this.liveConnected = true;
           const data = await res.json();
-          if (data && typeof data === 'object' && Object.keys(data).length) {
-            saveLocalDirectory(data);
-            return { mode: 'firebase', directory: Object.values(data) };
+          const cleaned = {};
+          if (data && typeof data === 'object') {
+            Object.entries(data).forEach(([k, v]) => {
+              if (k !== '_healthcheck' && v && typeof v === 'object' && v.slug) {
+                cleaned[k] = v;
+              }
+            });
           }
-          // Bootstrap Firebase directory with demo tournament if empty
-          const demo = createSampleTournament(DEFAULT_DEMO_SLUG);
-          await this.createTournamentOnBackend(DEFAULT_DEMO_SLUG, demo);
-          return { mode: 'firebase', directory: [buildTournamentSummary(DEFAULT_DEMO_SLUG, demo)] };
+          if (Object.keys(cleaned).length) {
+            saveLocalDirectory(cleaned);
+            return { mode: 'firebase', directory: Object.values(cleaned) };
+          }
+          // Bootstrap Firebase with all local tournaments (or default demo) if Firebase DB is empty!
+          const localSlugs = Object.keys(localDirMap);
+          const pushedSummaries = [];
+          if (localSlugs.length) {
+            for (const sl of localSlugs) {
+              const st = loadLocalTournament(sl);
+              if (st) {
+                const r = await this.createTournamentOnBackend(sl, st);
+                if (r.ok && r.summary) pushedSummaries.push(r.summary);
+                else if (r.error) this.lastError = r.error;
+              }
+            }
+          }
+          if (!pushedSummaries.length) {
+            const demo = createSampleTournament(DEFAULT_DEMO_SLUG);
+            const r = await this.createTournamentOnBackend(DEFAULT_DEMO_SLUG, demo);
+            if (r.ok) pushedSummaries.push(buildTournamentSummary(DEFAULT_DEMO_SLUG, demo));
+            else if (r.error) this.lastError = r.error;
+          }
+          return { mode: 'firebase', directory: pushedSummaries, error: this.lastError };
         }
-      } catch (_) {}
+        this.lastError = (res.status === 401 || res.status === 403)
+          ? 'Firebase bị chặn quyền truy cập (HTTP 401/403) — cần cập nhật Rules cho "directory" & "tournaments"!'
+          : `Firebase trả lỗi HTTP ${res.status} — kiểm tra lại Database URL!`;
+      } catch (_) {
+        this.lastError = 'Không thể kết nối tới Firebase URL — kiểm tra mạng hoặc link Database!';
+      }
     }
 
     try {
@@ -1215,9 +1346,20 @@ export class SyncClient {
 
   async connectFirebaseTournament(fbUrl, slug, localFallback) {
     const clean = normalizeFirebaseUrl(fbUrl);
-    if (!clean) return { liveConnected: false, error: 'URL Firebase không hợp lệ' };
+    if (!clean) {
+      return {
+        liveConnected: false,
+        error: /console\.firebase\.google\.com/i.test(String(fbUrl || ''))
+          ? 'Bạn đang dán link Firebase Console! Hãy copy link Database có đuôi .firebasedatabase.app trong tab Data.'
+          : 'URL Firebase không hợp lệ!',
+      };
+    }
+    const q = this._fbAuthQuery();
     try {
-      const res = await fetch(`${clean}/tournaments/${encodeURIComponent(slug)}.json`, { cache: 'no-store' });
+      const res = await fetch(`${clean}/tournaments/${encodeURIComponent(slug)}.json${q}`, { cache: 'no-store' });
+      if (res.status === 401 || res.status === 403) {
+        return { liveConnected: false, error: 'Firebase chặn quyền đọc (HTTP 401/403) — Hãy dán đúng Rules cho "directory" và "tournaments" rồi Publish!' };
+      }
       if (!res.ok) return { liveConnected: false, error: `Firebase HTTP ${res.status}` };
       const fbData = await res.json();
       let activeState = localFallback;
@@ -1228,14 +1370,13 @@ export class SyncClient {
         saveLocalTournament(slug, activeState);
       } else if (slug === DEFAULT_DEMO_SLUG || localFallback) {
         activeState = localFallback || createSampleTournament(slug);
-        const q = this._fbAuthQuery();
         const payload = toFirebasePayload(activeState);
         const putRes = await fetch(`${clean}/tournaments/${encodeURIComponent(slug)}.json${q}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
-        if (!putRes.ok) return { liveConnected: false, error: `Không ghi được lên Firebase (HTTP ${putRes.status})` };
+        if (!putRes.ok) return { liveConnected: false, error: `Không ghi được lên Firebase (HTTP ${putRes.status}) — Hãy cập nhật Firebase Rules!` };
         await fetch(`${clean}/directory/${encodeURIComponent(slug)}.json${q}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
@@ -1249,10 +1390,11 @@ export class SyncClient {
       this.firebaseUrl = clean;
       this.mode = 'firebase';
       this.liveConnected = true;
+      this.lastError = '';
       this.startFirebaseStream(slug);
       return { liveConnected: true, mode: 'firebase', state: activeState };
     } catch (_) {
-      return { liveConnected: false, error: 'Không kết nối được Firebase URL' };
+      return { liveConnected: false, error: 'Không kết nối được Firebase URL (kiểm tra link hoặc mạng Internet)' };
     }
   }
 

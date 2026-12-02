@@ -1381,6 +1381,8 @@ body.outdoor-mode .validation-box.ok { background: #d1fae5; color: #065f46; }
 .toast {
   position: fixed;
   top: 68px;
+  bottom: auto;
+  height: auto;
   left: 50%;
   transform: translateX(-50%);
   z-index: 200;
@@ -4494,7 +4496,9 @@ body.outdoor-mode .ref-lock-banner {
   }
 
   .toast {
+    top: auto;
     bottom: 24px;
+    height: auto;
     font-size: 13px;
     padding: 10px 18px;
   }

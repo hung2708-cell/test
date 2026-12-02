@@ -2600,14 +2600,35 @@ function renderAdminDashboard() {
       showToast('Đã ngắt kết nối Firebase (chế độ lưu cục bộ)');
       return;
     }
-    showToast('Đang kết nối Firebase...');
-    const res = await sync.connectFirebaseTournament(rawUrl, currentSlug || DEFAULT_DEMO_SLUG, store);
+    showToast('Đang kiểm tra kết nối Đọc & Ghi Firebase...');
+    const check = await sync.testFirebaseConnection(rawUrl);
+    if (!check.ok) {
+      showToast(`⚠️ ${check.error}`);
+      openCloudAndAuthModal({
+        openModal,
+        closeModal,
+        showToast,
+        sync,
+        onCopyText: copyText,
+        onConnected: async () => {
+          const urlSaved = getConfiguredFirebaseUrl();
+          if (urlSaved) {
+            const r = await sync.connectFirebaseTournament(urlSaved, currentSlug || DEFAULT_DEMO_SLUG, store);
+            if (r.liveConnected && r.state) store = r.state;
+          }
+          renderHeader();
+          render();
+        },
+      });
+      return;
+    }
+    const res = await sync.connectFirebaseTournament(check.cleanUrl, currentSlug || DEFAULT_DEMO_SLUG, store);
     if (res.liveConnected) {
-      saveCustomFirebaseUrl(rawUrl);
+      saveCustomFirebaseUrl(check.cleanUrl);
       if (res.state) store = res.state;
       renderHeader();
       render();
-      showToast('✅ Kết nối Firebase Real-time thành công!');
+      showToast('✅ Kết nối & Đồng bộ Firebase Real-time thành công!');
     } else {
       showToast(`⚠️ ${res.error || 'Không kết nối được Firebase'}`);
     }
@@ -2628,20 +2649,28 @@ function renderAdminDashboard() {
       <ol class="reg-list" style="font-size:12.5px;">
         <li>Vào <b>console.firebase.google.com</b> → Đăng nhập Google → bấm <b>Create a project</b> (đặt tên <code>binhdan-pickleball</code>).</li>
         <li>Ở menu bên trái chọn <b>Build → Realtime Database → Create Database</b> → chọn khu vực <b>Singapore (asia-southeast1)</b> → chọn <b>Start in test mode</b>.</li>
-        <li>Vào tab <b>Rules</b> của Realtime Database, dán đoạn sau rồi bấm <b>Publish</b> để không bị hết hạn sau 30 ngày:
+        <li>Vào tab <b>Rules</b> của Realtime Database, dán đoạn Rules chuẩn bên dưới rồi bấm <b>Publish</b>:
           <pre style="background:var(--bg-body); padding:8px; border-radius:8px; overflow-x:auto; font-size:11px; margin:6px 0;">{
   "rules": {
-    "tournament": {
+    "directory": {
+      ".read": true,
+      ".write": true
+    },
+    "tournaments": {
       ".read": true,
       ".write": true
     }
   }
 }</pre>
+          <button class="btn btn-secondary btn-sm" id="btnCopyRulesFromGuide" style="margin-top:4px;">📋 Copy đoạn Rules chuẩn</button>
         </li>
         <li>Quay lại tab <b>Data</b>, copy đường link Database (dạng <code>https://...-default-rtdb.asia-southeast1.firebasedatabase.app</code>) và dán vào file <b>js/config.js</b> trên GitHub (hoặc dán thẳng vào ô Firebase trong tab Quản trị này)!</li>
       </ol>
       <button class="btn btn-primary" data-close-modal>Đã hiểu</button>
     `);
+    document.getElementById('btnCopyRulesFromGuide')?.addEventListener('click', () => {
+      copyText(`{\n  "rules": {\n    "directory": {\n      ".read": true,\n      ".write": true\n    },\n    "tournaments": {\n      ".read": true,\n      ".write": true\n    }\n  }\n}`, 'Đã copy Rules chuẩn! Dán vào tab Rules trên Firebase rồi bấm Publish.');
+    });
   });
 
   document.getElementById('btnOpenTourMedia')?.addEventListener('click', openTournamentMediaModal);
@@ -4861,6 +4890,9 @@ async function openPlatformHubView(pushUrl = false) {
   directoryList = res.directory || [];
   renderHeader();
   render();
+  if (sync.lastError) {
+    showToast(`⚠️ ${sync.lastError}`);
+  }
 }
 
 async function openTournamentBySlug(slug, pushUrl = true) {
@@ -5007,6 +5039,8 @@ function render() {
         openModal,
         closeModal,
         showToast,
+        sync,
+        onCopyText: copyText,
         onConnected: () => openPlatformHubView(false),
       }),
       onCopyText: copyText,

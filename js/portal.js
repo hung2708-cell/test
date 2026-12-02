@@ -563,31 +563,66 @@ export function bindBrandingStudioEvents({ store, outdoorMode, onSave, showToast
   });
 }
 
+export const FIREBASE_RECOMMENDED_RULES = `{
+  "rules": {
+    "directory": {
+      ".read": true,
+      ".write": true
+    },
+    "tournaments": {
+      ".read": true,
+      ".write": true
+    }
+  }
+}`;
+
 /**
  * Cloud Firebase & Firebase Auth Configuration Modal (for Super Admin)
  */
-export function openCloudAndAuthModal({ openModal, closeModal, showToast, onConnected }) {
+export function openCloudAndAuthModal({ openModal, closeModal, showToast, onConnected, sync = null, onCopyText = null }) {
   const currDb = getConfiguredFirebaseUrl();
   const currKey = getConfiguredFirebaseApiKey();
   const fbUser = loadFirebaseAuth();
+  const isConnectedFb = sync?.mode === 'firebase' && sync?.liveConnected;
 
   openModal(`
     <div class="modal-header">
-      <h3>${Icons.admin(18)} Cấu Hình Cloud Firebase & Bảo Mật</h3>
+      <h3>${Icons.admin(18)} Cấu Hình Cloud Firebase Real-Time</h3>
       <button class="close-modal-btn" data-close-modal>✕</button>
     </div>
 
-    <div class="form-group">
-      <label class="form-label">Firebase Realtime Database URL</label>
-      <input id="saFbUrl" class="form-input" value="${esc(currDb)}" placeholder="https://pickpro-xxx-default-rtdb.asia-southeast1.firebasedatabase.app" />
+    <div class="card" style="padding:9px 11px; border-color:${isConnectedFb ? 'rgba(16,185,129,0.5)' : 'rgba(245,158,11,0.45)'};">
+      <div style="font-size:12px; font-weight:800; color:${isConnectedFb ? 'var(--accent-emerald)' : 'var(--accent-gold)'};">
+        ${isConnectedFb
+          ? '✅ Đang kết nối & đồng bộ Real-time qua Firebase Cloud!'
+          : (sync?.lastError ? `⚠️ ${esc(sync.lastError)}` : '⚠️ Chưa kết nối Firebase (đang lưu cục bộ trên máy này).')}
+      </div>
     </div>
 
     <div class="form-group">
-      <label class="form-label">Firebase Web API Key (Tùy chọn cho đăng nhập Email/Password)</label>
-      <input id="saFbKey" class="form-input" value="${esc(currKey)}" placeholder="AIzaSy..." />
+      <label class="form-label">Bước 1: Dán Firebase Realtime Database URL (trong tab Data)</label>
+      <input id="saFbUrl" class="form-input" value="${esc(currDb)}" placeholder="https://ten-du-an-default-rtdb.asia-southeast1.firebasedatabase.app" />
     </div>
 
-    <button class="btn btn-primary btn-sm" id="btnSaveCloudCfg">💾 Lưu & Kết nối Cloud</button>
+    <div id="cloudTestStatus"></div>
+
+    <div class="form-row">
+      <button class="btn btn-primary btn-sm" id="btnSaveCloudCfg">🔌 Lưu & Kiểm tra kết nối</button>
+      <button class="btn btn-secondary btn-sm" id="btnCopyConfigJsFromCloud">📋 Copy cho js/config.js</button>
+    </div>
+
+    <div class="card" style="padding:10px; margin-top:2px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:6px;">
+        <span style="font-size:12px; font-weight:900; color:var(--accent-cyan);">Bước 2: Dán Rules chuẩn vào Firebase → Realtime Database → Rules → Publish</span>
+        <button class="btn btn-secondary btn-sm" id="btnCopyFbRules" style="padding:3px 8px; font-size:10.5px;">📋 Copy Rules</button>
+      </div>
+      <pre style="margin:0; padding:8px; border-radius:8px; background:var(--bg-body); font-size:10.5px; overflow-x:auto; color:var(--text-primary);">${esc(FIREBASE_RECOMMENDED_RULES)}</pre>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">Firebase Web API Key (Tùy chọn nếu dùng đăng nhập Email/Password)</label>
+      <input id="saFbKey" class="form-input" value="${esc(currKey)}" placeholder="AIzaSy... (có thể để trống)" />
+    </div>
 
     ${currKey ? `
       <div class="card" style="padding:10px; margin-top:4px;">
@@ -611,11 +646,50 @@ export function openCloudAndAuthModal({ openModal, closeModal, showToast, onConn
     ` : ''}
   `);
 
+  document.getElementById('btnCopyFbRules')?.addEventListener('click', () => {
+    if (onCopyText) onCopyText(FIREBASE_RECOMMENDED_RULES, 'Đã copy Rules chuẩn! Dán vào tab Rules trên Firebase rồi bấm Publish.');
+  });
+
+  document.getElementById('btnCopyConfigJsFromCloud')?.addEventListener('click', () => {
+    const raw = (document.getElementById('saFbUrl')?.value || '').trim().replace(/\/+$/, '');
+    const snippet = `export const FIREBASE_DB_URL = "${raw || 'https://ten-du-an-default-rtdb.asia-southeast1.firebasedatabase.app'}";`;
+    if (onCopyText) onCopyText(snippet, 'Đã copy dòng code! Dán vào file js/config.js trên GitHub để mọi máy tự kết nối.');
+  });
+
   document.getElementById('btnSaveCloudCfg')?.addEventListener('click', async () => {
-    const u = document.getElementById('saFbUrl').value.trim();
+    const rawU = document.getElementById('saFbUrl').value.trim();
     const k = document.getElementById('saFbKey').value.trim();
-    saveCustomFirebaseUrl(u);
+    const statusBox = document.getElementById('cloudTestStatus');
     saveCustomFirebaseApiKey(k);
+
+    if (!rawU) {
+      saveCustomFirebaseUrl('');
+      closeModal();
+      showToast('Đã ngắt kết nối Firebase (chuyển về chế độ cục bộ)');
+      await onConnected();
+      return;
+    }
+
+    if (sync?.testFirebaseConnection) {
+      if (statusBox) {
+        statusBox.innerHTML = `<div class="validation-box" style="color:var(--accent-cyan); border-color:rgba(34,211,238,0.45);">⏳ Đang kiểm tra quyền Đọc & Ghi trên Firebase...</div>`;
+      }
+      const check = await sync.testFirebaseConnection(rawU);
+      if (!check.ok) {
+        if (statusBox) {
+          statusBox.innerHTML = `<div class="validation-box error">❌ ${esc(check.error)}</div>`;
+        }
+        showToast('⚠️ Chưa kết nối được Firebase — xem chi tiết lỗi trong cửa sổ!');
+        return;
+      }
+      saveCustomFirebaseUrl(check.cleanUrl);
+      closeModal();
+      showToast('✅ Kết nối & kiểm tra Đọc/Ghi Firebase thành công! Đang đồng bộ...');
+      await onConnected();
+      return;
+    }
+
+    saveCustomFirebaseUrl(rawU);
     closeModal();
     showToast('Đã lưu cấu hình Cloud! Đang đồng bộ lại...');
     await onConnected();

@@ -78,7 +78,8 @@
           "name": "Phương Thảo",
           "gender": "F"
         }
-      ]
+      ],
+      "categoryId": "cat_team"
     },
     {
       "id": "t_manhho",
@@ -128,7 +129,8 @@
           "name": "Thùy Dung",
           "gender": "F"
         }
-      ]
+      ],
+      "categoryId": "cat_team"
     },
     {
       "id": "t_sonlam",
@@ -178,7 +180,8 @@
           "name": "Tâm An",
           "gender": "F"
         }
-      ]
+      ],
+      "categoryId": "cat_team"
     },
     {
       "id": "t_holua",
@@ -228,7 +231,8 @@
           "name": "Ngọc Diệp",
           "gender": "F"
         }
-      ]
+      ],
+      "categoryId": "cat_team"
     },
     {
       "id": "t_bachho",
@@ -278,7 +282,8 @@
           "name": "Kim Ngân",
           "gender": "F"
         }
-      ]
+      ],
+      "categoryId": "cat_team"
     },
     {
       "id": "t_luarung",
@@ -328,7 +333,8 @@
           "name": "Nhã Phương",
           "gender": "F"
         }
-      ]
+      ],
+      "categoryId": "cat_team"
     },
     {
       "id": "t_longho",
@@ -378,7 +384,8 @@
           "name": "Gia Hân",
           "gender": "F"
         }
-      ]
+      ],
+      "categoryId": "cat_team"
     },
     {
       "id": "t_manhlong",
@@ -428,7 +435,8 @@
           "name": "Vân Khánh",
           "gender": "F"
         }
-      ]
+      ],
+      "categoryId": "cat_team"
     }
   ],
   "ties": [
@@ -436,7 +444,7 @@
       "id": "tie_a1",
       "stage": "group",
       "formatType": "TEAM",
-      "categoryId": null,
+      "categoryId": "cat_team",
       "bestOf": 4,
       "series": null,
       "bracketKey": null,
@@ -824,7 +832,7 @@
       "id": "tie_a2",
       "stage": "group",
       "formatType": "TEAM",
-      "categoryId": null,
+      "categoryId": "cat_team",
       "bestOf": 4,
       "series": null,
       "bracketKey": null,
@@ -1211,7 +1219,7 @@
       "id": "tie_a3",
       "stage": "group",
       "formatType": "TEAM",
-      "categoryId": null,
+      "categoryId": "cat_team",
       "bestOf": 4,
       "series": null,
       "bracketKey": null,
@@ -1598,7 +1606,7 @@
       "id": "tie_a4",
       "stage": "group",
       "formatType": "TEAM",
-      "categoryId": null,
+      "categoryId": "cat_team",
       "bestOf": 4,
       "series": null,
       "bracketKey": null,
@@ -1985,7 +1993,7 @@
       "id": "tie_a5",
       "stage": "group",
       "formatType": "TEAM",
-      "categoryId": null,
+      "categoryId": "cat_team",
       "bestOf": 4,
       "series": null,
       "bracketKey": null,
@@ -2372,7 +2380,7 @@
       "id": "tie_a6",
       "stage": "group",
       "formatType": "TEAM",
-      "categoryId": null,
+      "categoryId": "cat_team",
       "bestOf": 4,
       "series": null,
       "bracketKey": null,
@@ -2759,7 +2767,7 @@
       "id": "tie_b1",
       "stage": "group",
       "formatType": "TEAM",
-      "categoryId": null,
+      "categoryId": "cat_team",
       "bestOf": 4,
       "series": null,
       "bracketKey": null,
@@ -3146,7 +3154,7 @@
       "id": "tie_b2",
       "stage": "group",
       "formatType": "TEAM",
-      "categoryId": null,
+      "categoryId": "cat_team",
       "bestOf": 4,
       "series": null,
       "bracketKey": null,
@@ -3533,7 +3541,7 @@
       "id": "tie_b3",
       "stage": "group",
       "formatType": "TEAM",
-      "categoryId": null,
+      "categoryId": "cat_team",
       "bestOf": 4,
       "series": null,
       "bracketKey": null,
@@ -3920,7 +3928,7 @@
       "id": "tie_b4",
       "stage": "group",
       "formatType": "TEAM",
-      "categoryId": null,
+      "categoryId": "cat_team",
       "bestOf": 4,
       "series": null,
       "bracketKey": null,
@@ -4307,7 +4315,7 @@
       "id": "tie_b5",
       "stage": "group",
       "formatType": "TEAM",
-      "categoryId": null,
+      "categoryId": "cat_team",
       "bestOf": 4,
       "series": null,
       "bracketKey": null,
@@ -4694,7 +4702,7 @@
       "id": "tie_b6",
       "stage": "group",
       "formatType": "TEAM",
-      "categoryId": null,
+      "categoryId": "cat_team",
       "bestOf": 4,
       "series": null,
       "bracketKey": null,
@@ -5079,6 +5087,48 @@
     }
   ],
   "drawOrder": {},
-  "_version": 1,
-  "_updatedAt": "2026-12-02T08:44:21"
+  "_version": 2,
+  "_updatedAt": "2026-12-02T09:32:51",
+  "categories": [
+    {
+      "id": "cat_team",
+      "type": "TEAM",
+      "name": "Đồng đội (4 Đôi + Đơn QĐ)",
+      "shortLabel": "Đồng đội",
+      "level": "",
+      "mode": "team",
+      "scoringType": "sideout",
+      "targetScore": 15,
+      "switchAtScore": 8,
+      "bestOf": 4,
+      "winByTwo": false,
+      "maxScore": 18
+    },
+    {
+      "id": "cat_mx5igpt2_101",
+      "type": "TEAM",
+      "name": "Đồng đội (4 Đôi + Đơn QĐ)",
+      "shortLabel": "Đồng đội",
+      "level": "",
+      "mode": "team",
+      "scoringType": "sideout",
+      "targetScore": 15,
+      "switchAtScore": 8,
+      "bestOf": 4,
+      "winByTwo": false,
+      "maxScore": 15
+    }
+  ],
+  "tournamentInfo": {
+    "subtitle": "Cúp Bính Dần Mở Rộng • QĐ 494/QĐ-TDTTVN",
+    "dateText": "",
+    "location": "",
+    "organizer": "",
+    "contact": "",
+    "description": "",
+    "logoUrl": "./assets/logo.jpg",
+    "bannerUrl": "",
+    "gallery": []
+  },
+  "referees": []
 }
