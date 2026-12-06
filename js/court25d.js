@@ -289,8 +289,8 @@ export function renderCourt25D({
           <circle cx="${body.x}" cy="${body.y}" r="${(r * 1.45).toFixed(1)}" fill="${glowColor}" opacity="0.2" />
         `}
 
-        <!-- Glowing 3D Player Sphere -->
-        <circle cx="${body.x}" cy="${body.y}" r="${r.toFixed(1)}" fill="${coreFill}" stroke="#FFFFFF" stroke-width="${isKeyRole ? '2.4' : '1.6'}" filter="${isKeyRole ? 'url(#neonGlow)' : ''}" />
+        <!-- Crisp Player Sphere (GPU-friendly halo without expensive SVG blur filter) -->
+        <circle cx="${body.x}" cy="${body.y}" r="${r.toFixed(1)}" fill="${coreFill}" stroke="#FFFFFF" stroke-width="${isKeyRole ? '2.3' : '1.5'}" />
         <!-- Specular highlight -->
         <circle cx="${(body.x - r * 0.28).toFixed(1)}" cy="${(body.y - r * 0.3).toFixed(1)}" r="${(r * 0.28).toFixed(1)}" fill="rgba(255,255,255,0.75)" />
 
@@ -365,24 +365,15 @@ export function renderCourt25D({
           <stop offset="100%" stop-color="rgba(249, 115, 22, 0)" />
         </radialGradient>
         <radialGradient id="receiverHalo" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="rgba(34, 211, 238, 0.65)" />
-          <stop offset="55%" stop-color="rgba(6, 182, 212, 0.22)" />
+          <stop offset="0%" stop-color="rgba(34, 211, 238, 0.58)" />
+          <stop offset="55%" stop-color="rgba(6, 182, 212, 0.2)" />
           <stop offset="100%" stop-color="rgba(6, 182, 212, 0)" />
         </radialGradient>
-        <filter id="neonGlow" x="-60%" y="-60%" width="220%" height="220%">
-          <feGaussianBlur stdDeviation="3.5" result="blur" />
-          <feMerge>
-            <feMergeNode in="blur" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-        <filter id="softDropShadow" x="-10%" y="-10%" width="120%" height="140%">
-          <feDropShadow dx="0" dy="10" stdDeviation="8" flood-color="#000000" flood-opacity="0.55" />
-        </filter>
       </defs>
 
-      <!-- 3D Raised Court Slab Base -->
-      <g filter="url(#softDropShadow)">
+      <!-- 3D Raised Court Slab Base (Lightweight vector shadow, zero SVG filter rasterization) -->
+      <g>
+        <polygon points="${polyPoints([[-27.6, -13.6], [27.6, -13.6], [28.2, 15.2], [-28.2, 15.2]])}" fill="rgba(0,0,0,0.38)" />
         <polygon points="${leftSideSlab}" fill="#0F172A" />
         <polygon points="${rightSideSlab}" fill="#0F172A" />
         <polygon points="${slabPoints}" fill="url(#slabFront)" />
@@ -456,10 +447,12 @@ export function renderCourt25D({
         <path d="${arcPath}" fill="none" stroke="#FDE047" stroke-width="2.2" stroke-dasharray="7 6" stroke-linecap="round" class="serve-arc-dash" />
         <!-- Target landing ring inside receiving box -->
         <ellipse cx="${pTarget.x}" cy="${pTarget.y}" rx="10" ry="4.5" fill="none" stroke="#22D3EE" stroke-width="1.8" opacity="0.85" />
-        <!-- Animated Pickleball moving along serve trajectory -->
-        <circle r="4.6" fill="#BEF264" stroke="#14532D" stroke-width="1.1" filter="url(#neonGlow)">
-          <animateMotion dur="2.2s" repeatCount="indefinite" path="${arcPath}" />
-        </circle>
+        <!-- Pickleball along serve trajectory -->
+        <g>
+          <animateMotion dur="2.4s" repeatCount="indefinite" path="${arcPath}" />
+          <circle r="7.5" fill="rgba(190, 242, 100, 0.28)" />
+          <circle r="4.5" fill="#BEF264" stroke="#14532D" stroke-width="1.1" />
+        </g>
       </g>
 
       <!-- Glowing Player Dots (Back-to-Front Painter Order) -->

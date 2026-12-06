@@ -5,7 +5,7 @@
 
 import { summarizeTie, computeGroupStandings } from './standings.js';
 import { MATCH_SLOTS } from './rules.js';
-import { uid } from './store.js?v=20261202-v11';
+import { uid } from './store.js?v=20261206-v20';
 
 const SHEETJS_CDN = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
 let xlsxLoadPromise = null;

@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """
-PickPro / Bính Dần Pickleball — Multi-Tenant Real-Time Sync SaaS Server
+Pickleball 1986 — High-Concurrency Real-Time Sync Server (300+ Concurrent Viewers Ready)
 Zero external dependencies (Python 3 stdlib only).
-Supports:
-- Multi-tournament isolation: data/tournaments/<slug>.json + data/directory.json
-- Per-tournament SSE real-time streaming (/api/stream?slug=...)
-- Per-tournament PIN authentication (Admin / Referee) & Platform Super Admin PIN
-- Atomic per-match updates (/api/match?slug=...) so multiple courts never overwrite each other
-- Static PWA serving for web & mobile
+Optimizations for 300+ simultaneous spectators:
+- Socket backlog 512 (prevents SYN drops when hundreds of users open Zalo link at once)
+- Pre-serialized + Gzipped in-memory state & static asset caches with ETag / 304 Not Modified
+- SSE Delta Push (`event: patch`) for atomic match updates (~450B push -> zero GET /api/state thundering herd!)
+- Debounced async background disk persistence (zero disk I/O blocking on referee score taps)
+- Automatic stripping of client-only undo `history` stacks
 """
 
 import argparse
+import atexit
+import gzip
+import hashlib
 import json
 import mimetypes
 import os
@@ -30,11 +33,26 @@ DIRECTORY_FILE = os.path.join(DATA_DIR, "directory.json")
 os.makedirs(TOURNAMENTS_DIR, exist_ok=True)
 
 state_lock = threading.RLock()
-tournaments_cache = {}   # slug -> dict
-tournaments_ver = {}     # slug -> int
-directory_cache = {}     # slug -> summary dict
-sse_clients = {}         # slug -> set(Queue)
+tournaments_cache = {}       # slug -> dict
+tournaments_ver = {}         # slug -> int
+public_payload_cache = {}    # slug -> (ver, etag, raw_bytes, gzip_bytes)
+directory_cache = {}         # slug -> summary dict
+directory_payload_cache = None  # (etag, raw_bytes, gzip_bytes)
+
+sse_clients = {}             # slug -> set(Queue)
 sse_lock = threading.Lock()
+
+viewer_heartbeats = {}       # slug -> {ip_or_token: last_seen_ts}
+viewer_lock = threading.Lock()
+
+dirty_slugs = set()
+dirty_directory = False
+flush_event = threading.Event()
+
+static_cache = {}            # safe_path -> (mtime, etag, mime, raw_bytes, gzip_bytes)
+static_lock = threading.Lock()
+
+COMPRESSIBLE_EXTS = (".html", ".css", ".js", ".json", ".svg", ".txt", ".xml", ".webmanifest")
 
 DEFAULT_PINS = {
     "adminPin": "8888",
@@ -52,35 +70,56 @@ def tournament_path(slug):
     return os.path.join(TOURNAMENTS_DIR, f"{safe_slug(slug)}.json")
 
 
-def load_directory():
-    global directory_cache
-    with state_lock:
-        if os.path.exists(DIRECTORY_FILE):
-            try:
-                with open(DIRECTORY_FILE, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                    if isinstance(data, dict):
-                        directory_cache = data
-                        return directory_cache
-            except Exception:
-                pass
-        # Rebuild from existing tournament files if directory missing
-        directory_cache = {}
-        for fname in os.listdir(TOURNAMENTS_DIR):
-            if fname.endswith(".json"):
-                slug = fname[:-5]
-                st = load_tournament(slug)
-                if st:
-                    directory_cache[slug] = build_summary(slug, st)
-        return directory_cache
+def strip_match_bloat(m):
+    if not isinstance(m, dict):
+        return m
+    cleaned = dict(m)
+    cleaned.pop("history", None)
+    events = cleaned.get("events")
+    if isinstance(events, list) and len(events) > 25:
+        cleaned["events"] = events[:25]
+    return cleaned
 
 
-def save_directory():
-    with state_lock:
-        tmp = DIRECTORY_FILE + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(directory_cache, f, ensure_ascii=False, indent=2)
-        os.replace(tmp, DIRECTORY_FILE)
+def clean_tournament_bloat(data):
+    if not isinstance(data, dict):
+        return data
+    ties = data.get("ties")
+    if isinstance(ties, list):
+        for tie in ties:
+            if isinstance(tie, dict) and isinstance(tie.get("matches"), list):
+                tie["matches"] = [strip_match_bloat(m) for m in tie["matches"]]
+    return data
+
+
+def gzip_bytes(raw_bytes):
+    return gzip.compress(raw_bytes, compresslevel=5)
+
+
+def make_etag(raw_bytes):
+    return '"' + hashlib.md5(raw_bytes).hexdigest()[:16] + '"'
+
+
+def record_viewer(slug, client_key):
+    now = time.time()
+    with viewer_lock:
+        bucket = viewer_heartbeats.setdefault(slug, {})
+        bucket[client_key] = now
+        if len(bucket) > 600:
+            cutoff = now - 35
+            for k in [k for k, ts in bucket.items() if ts < cutoff]:
+                bucket.pop(k, None)
+
+
+def count_online_viewers(slug):
+    now = time.time()
+    with sse_lock:
+        sse_count = len(sse_clients.get(slug, ()))
+    with viewer_lock:
+        bucket = viewer_heartbeats.get(slug, {})
+        cutoff = now - 35
+        recent_http = sum(1 for ts in bucket.values() if ts >= cutoff)
+    return max(sse_count, recent_http)
 
 
 def build_summary(slug, data):
@@ -108,6 +147,46 @@ def build_summary(slug, data):
     }
 
 
+def load_directory():
+    global directory_cache, directory_payload_cache
+    with state_lock:
+        if directory_cache:
+            return directory_cache
+        if os.path.exists(DIRECTORY_FILE):
+            try:
+                with open(DIRECTORY_FILE, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    if isinstance(data, dict) and data:
+                        directory_cache = data
+                        directory_payload_cache = None
+                        return directory_cache
+            except Exception:
+                pass
+        directory_cache = {}
+        for fname in os.listdir(TOURNAMENTS_DIR):
+            if fname.endswith(".json"):
+                slug = fname[:-5]
+                st = load_tournament(slug)
+                if st:
+                    directory_cache[slug] = build_summary(slug, st)
+        directory_payload_cache = None
+        return directory_cache
+
+
+def get_directory_payload():
+    global directory_payload_cache
+    with state_lock:
+        load_directory()
+        if directory_payload_cache is not None:
+            return directory_payload_cache
+        items = sorted(directory_cache.values(), key=lambda x: x.get("updatedAt", ""), reverse=True)
+        raw = json.dumps({"ok": True, "tournaments": items}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        gz = gzip_bytes(raw)
+        etag = make_etag(raw)
+        directory_payload_cache = (etag, raw, gz)
+        return directory_payload_cache
+
+
 def load_tournament(slug):
     slug = safe_slug(slug)
     with state_lock:
@@ -117,7 +196,7 @@ def load_tournament(slug):
         if os.path.exists(path):
             try:
                 with open(path, "r", encoding="utf-8") as f:
-                    data = json.load(f)
+                    data = clean_tournament_bloat(json.load(f))
                     tournaments_cache[slug] = data
                     tournaments_ver.setdefault(slug, int(data.get("_version", 1)))
                     return data
@@ -126,9 +205,61 @@ def load_tournament(slug):
         return None
 
 
-def save_tournament(slug, data):
+def invalidate_caches(slug):
+    global directory_payload_cache
+    public_payload_cache.pop(slug, None)
+    directory_payload_cache = None
+
+
+def flush_dirty_to_disk():
+    global dirty_directory
+    with state_lock:
+        slugs_to_write = list(dirty_slugs)
+        dirty_slugs.clear()
+        write_dir = dirty_directory
+        dirty_directory = False
+        snapshots = {s: json.dumps(tournaments_cache[s], ensure_ascii=False, separators=(",", ":"))
+                     for s in slugs_to_write if s in tournaments_cache}
+        dir_snapshot = json.dumps(directory_cache, ensure_ascii=False, indent=2) if write_dir else None
+
+    for s, content in snapshots.items():
+        try:
+            path = tournament_path(s)
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(content)
+            os.replace(tmp, path)
+        except Exception as exc:
+            print(f"[WARN] Disk flush failed for {s}: {exc}")
+
+    if dir_snapshot is not None:
+        try:
+            tmp = DIRECTORY_FILE + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(dir_snapshot)
+            os.replace(tmp, DIRECTORY_FILE)
+        except Exception as exc:
+            print(f"[WARN] Directory flush failed: {exc}")
+
+
+def background_flusher():
+    while True:
+        flush_event.wait(timeout=2.0)
+        flush_event.clear()
+        time.sleep(0.35)  # Coalesce bursts of referee score taps
+        flush_dirty_to_disk()
+
+
+flusher_thread = threading.Thread(target=background_flusher, daemon=True)
+flusher_thread.start()
+atexit.register(flush_dirty_to_disk)
+
+
+def save_tournament(slug, data, event_type="update", patch_info=None):
+    global dirty_directory
     slug = safe_slug(slug)
     with state_lock:
+        clean_tournament_bloat(data)
         if "pins" not in data or not isinstance(data["pins"], dict):
             data["pins"] = dict(DEFAULT_PINS)
         else:
@@ -140,39 +271,65 @@ def save_tournament(slug, data):
         data["_version"] = ver
         data["_updatedAt"] = time.strftime("%Y-%m-%dT%H:%M:%S")
         tournaments_cache[slug] = data
-
-        path = tournament_path(slug)
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-        os.replace(tmp, path)
-
         directory_cache[slug] = build_summary(slug, data)
-        save_directory()
+        invalidate_caches(slug)
+        dirty_slugs.add(slug)
+        dirty_directory = True
+        flush_event.set()
 
-    broadcast_update(slug, ver)
+    broadcast_sse(slug, ver, event_type=event_type, patch_info=patch_info)
 
 
 def delete_tournament(slug):
+    global dirty_directory
     slug = safe_slug(slug)
     with state_lock:
         tournaments_cache.pop(slug, None)
         tournaments_ver.pop(slug, None)
         directory_cache.pop(slug, None)
+        dirty_slugs.discard(slug)
+        invalidate_caches(slug)
         path = tournament_path(slug)
         if os.path.exists(path):
             os.remove(path)
-        save_directory()
+        dirty_directory = True
+        flush_event.set()
 
 
-def get_public_tournament(slug, include_pins=False):
-    st = load_tournament(slug)
-    if st is None:
-        return None
-    copy = json.loads(json.dumps(st))
-    if not include_pins and "pins" in copy:
-        del copy["pins"]
-    return copy
+def get_public_state_payload(slug):
+    """Return cached (ver, etag, raw_bytes, gzip_bytes) for public viewer requests in O(1)."""
+    slug = safe_slug(slug)
+    with state_lock:
+        ver = tournaments_ver.get(slug, 0)
+        cached = public_payload_cache.get(slug)
+        if cached and cached[0] == ver:
+            return cached
+
+        st = load_tournament(slug)
+        if st is None:
+            public_obj = None
+        else:
+            public_obj = {k: v for k, v in st.items() if k != "pins"}
+            if isinstance(public_obj.get("referees"), list):
+                public_obj["referees"] = [
+                    {rk: rv for rk, rv in r.items() if rk != "pin"} if isinstance(r, dict) else r
+                    for r in public_obj["referees"]
+                ]
+
+        ver = tournaments_ver.get(slug, 0)
+        envelope = {
+            "ok": True,
+            "slug": slug,
+            "initialized": public_obj is not None,
+            "version": ver,
+            "state": public_obj,
+        }
+        raw = json.dumps(envelope, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        gz = gzip_bytes(raw)
+        etag = f'"v{ver}-{slug}"'
+        entry = (ver, etag, raw, gz)
+        public_payload_cache[slug] = entry
+        return entry
 
 
 def get_pins(slug):
@@ -187,6 +344,8 @@ def get_pins(slug):
 
 def verify_role_pin(slug, role, pin):
     pin_str = str(pin or "").strip()
+    if not pin_str:
+        return False
     if role == "superadmin":
         return pin_str == SUPER_ADMIN_PIN
     if pin_str == SUPER_ADMIN_PIN:
@@ -213,14 +372,23 @@ def find_referee_by_pin(slug, pin):
     return None
 
 
-def broadcast_update(slug, ver):
-    payload = json.dumps({"slug": slug, "version": ver, "ts": time.time()})
+def broadcast_sse(slug, ver, event_type="update", patch_info=None):
+    msg_obj = {
+        "slug": slug,
+        "version": ver,
+        "ts": time.time(),
+        "viewers": count_online_viewers(slug),
+    }
+    if patch_info:
+        msg_obj.update(patch_info)
+    formatted = f"event: {event_type}\ndata: {json.dumps(msg_obj, ensure_ascii=False, separators=(',', ':'))}\n\n".encode("utf-8")
+
     dead = []
     with sse_lock:
         clients = sse_clients.get(slug, set())
         for q in list(clients):
             try:
-                q.put_nowait(payload)
+                q.put_nowait(formatted)
             except queue.Full:
                 dead.append(q)
         for q in dead:
@@ -239,25 +407,66 @@ def detect_lan_ip():
         return "127.0.0.1"
 
 
+LAN_IP_CACHED = detect_lan_ip()
+
+
+class HighConcurrencyHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+    request_queue_size = 512
+
+
 class MultiTenantHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):
         pass
 
-    def _send_json(self, code, obj):
-        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+    def _accepts_gzip(self):
+        return "gzip" in (self.headers.get("Accept-Encoding", "") or "").lower()
+
+    def _client_key(self):
+        fwd = self.headers.get("X-Forwarded-For")
+        if fwd:
+            return fwd.split(",")[0].strip()
+        return f"{self.client_address[0]}"
+
+    def _send_bytes(self, code, raw_bytes, gz_bytes=None, content_type="application/json; charset=utf-8",
+                    cache_control="no-cache", etag=None):
+        if etag and self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", cache_control)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+
+        use_gz = gz_bytes is not None and self._accepts_gzip() and len(raw_bytes) > 256
+        body = gz_bytes if use_gz else raw_bytes
+
         self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Type", content_type)
+        if use_gz:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
+        if etag:
+            self.send_header("ETag", etag)
+        self.send_header("Cache-Control", cache_control)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
+
+    def _send_json(self, code, obj, compress=False):
+        raw = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        gz = gzip_bytes(raw) if compress and len(raw) > 512 else None
+        self._send_bytes(code, raw, gz_bytes=gz, cache_control="no-store")
 
     def _read_json_body(self):
         length = int(self.headers.get("Content-Length", "0") or "0")
         if length <= 0:
             return {}
+        if length > 6 * 1024 * 1024:
+            raise ValueError("Payload too large")
         raw = self.rfile.read(length)
         return json.loads(raw.decode("utf-8"))
 
@@ -268,67 +477,81 @@ class MultiTenantHandler(BaseHTTPRequestHandler):
         slug = safe_slug(qs.get("slug", ["binh-dan-2026"])[0])
 
         if path == "/health":
-            return self._send_json(200, {"ok": True, "status": "healthy", "tournaments": len(directory_cache)})
+            return self._send_json(200, {
+                "ok": True,
+                "status": "healthy",
+                "tournaments": len(directory_cache),
+            })
 
         if path == "/api/info":
-            lan_ip = detect_lan_ip()
             port = self.server.server_port
             host_header = self.headers.get("Host")
             proto = self.headers.get("X-Forwarded-Proto", "http")
             public_url = (
                 f"{proto}://{host_header}/"
                 if host_header and not host_header.startswith("127.0.0.1") and not host_header.startswith("localhost")
-                else f"http://{lan_ip}:{port}/"
+                else f"http://{LAN_IP_CACHED}:{port}/"
             )
             return self._send_json(200, {
                 "ok": True,
                 "liveSync": True,
                 "multiTenant": True,
-                "lanIp": lan_ip,
+                "deltaSse": True,
+                "lanIp": LAN_IP_CACHED,
                 "port": port,
                 "lanUrl": public_url,
             })
 
         if path == "/api/tournaments":
-            load_directory()
-            items = sorted(directory_cache.values(), key=lambda x: x.get("updatedAt", ""), reverse=True)
-            return self._send_json(200, {"ok": True, "tournaments": items})
+            etag, raw, gz = get_directory_payload()
+            return self._send_bytes(200, raw, gz_bytes=gz, cache_control="no-cache", etag=etag)
 
         if path == "/api/state":
+            record_viewer(slug, self._client_key())
             pin = self.headers.get("X-Pin", "")
-            is_admin = verify_role_pin(slug, "admin", pin)
-            st = get_public_tournament(slug, include_pins=is_admin)
-            return self._send_json(200, {
-                "ok": True,
-                "slug": slug,
-                "initialized": st is not None,
-                "version": tournaments_ver.get(slug, 0),
-                "state": st,
-            })
+            if pin and verify_role_pin(slug, "admin", pin):
+                with state_lock:
+                    st = load_tournament(slug)
+                    ver = tournaments_ver.get(slug, 0)
+                return self._send_json(200, {
+                    "ok": True,
+                    "slug": slug,
+                    "initialized": st is not None,
+                    "version": ver,
+                    "viewers": count_online_viewers(slug),
+                    "state": st,
+                }, compress=True)
+
+            ver, etag, raw, gz = get_public_state_payload(slug)
+            return self._send_bytes(200, raw, gz_bytes=gz, cache_control="no-cache", etag=etag)
 
         if path == "/api/stream":
             self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream")
-            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache, no-transform")
             self.send_header("Connection", "keep-alive")
+            self.send_header("X-Accel-Buffering", "no")
             self.end_headers()
 
-            client_q = queue.Queue(maxsize=24)
+            client_q = queue.Queue(maxsize=48)
             with sse_lock:
                 sse_clients.setdefault(slug, set()).add(client_q)
             try:
-                init_msg = f"event: hello\ndata: {json.dumps({'slug': slug, 'version': tournaments_ver.get(slug, 0)})}\n\n"
-                self.wfile.write(init_msg.encode("utf-8"))
+                hello_data = json.dumps({
+                    "slug": slug,
+                    "version": tournaments_ver.get(slug, 0),
+                    "viewers": count_online_viewers(slug),
+                }, separators=(",", ":"))
+                self.wfile.write(f"event: hello\ndata: {hello_data}\n\n".encode("utf-8"))
                 self.wfile.flush()
 
                 while True:
                     try:
-                        payload = client_q.get(timeout=20)
-                        msg = f"event: update\ndata: {payload}\n\n"
-                        self.wfile.write(msg.encode("utf-8"))
+                        chunk = client_q.get(timeout=25)
+                        self.wfile.write(chunk)
                         self.wfile.flush()
                     except queue.Empty:
-                        self.wfile.write(b": keepalive\n\n")
+                        self.wfile.write(b": ping\n\n")
                         self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError, OSError):
                 pass
@@ -338,7 +561,7 @@ class MultiTenantHandler(BaseHTTPRequestHandler):
                         sse_clients[slug].discard(client_q)
             return
 
-        # Serve static files safely inside BASE_DIR
+        # Serve static files with in-memory Gzip + ETag cache
         rel = "index.html" if path in ("/", "") else path.lstrip("/")
         safe_path = os.path.normpath(os.path.join(BASE_DIR, rel))
         if not safe_path.startswith(BASE_DIR) or safe_path.startswith(DATA_DIR) or safe_path.endswith(".py"):
@@ -349,27 +572,39 @@ class MultiTenantHandler(BaseHTTPRequestHandler):
             self.send_error(404, "Not Found")
             return
 
-        mime, _ = mimetypes.guess_type(safe_path)
-        if safe_path.endswith(".js"):
-            mime = "application/javascript; charset=utf-8"
-        elif safe_path.endswith(".css"):
-            mime = "text/css; charset=utf-8"
-        elif safe_path.endswith(".html"):
-            mime = "text/html; charset=utf-8"
-        elif safe_path.endswith(".json"):
-            mime = "application/json; charset=utf-8"
-        elif not mime:
-            mime = "application/octet-stream"
+        try:
+            mtime = os.path.getmtime(safe_path)
+        except OSError:
+            self.send_error(404, "Not Found")
+            return
 
-        with open(safe_path, "rb") as f:
-            data = f.read()
+        with static_lock:
+            cached = static_cache.get(safe_path)
+            if not cached or cached[0] != mtime:
+                mime, _ = mimetypes.guess_type(safe_path)
+                if safe_path.endswith(".js"):
+                    mime = "application/javascript; charset=utf-8"
+                elif safe_path.endswith(".css"):
+                    mime = "text/css; charset=utf-8"
+                elif safe_path.endswith(".html"):
+                    mime = "text/html; charset=utf-8"
+                elif safe_path.endswith(".json"):
+                    mime = "application/json; charset=utf-8"
+                elif not mime:
+                    mime = "application/octet-stream"
 
-        self.send_response(200)
-        self.send_header("Content-Type", mime)
-        self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-cache")
-        self.end_headers()
-        self.wfile.write(data)
+                with open(safe_path, "rb") as f:
+                    raw_data = f.read()
+
+                gz_data = gzip_bytes(raw_data) if safe_path.endswith(COMPRESSIBLE_EXTS) else None
+                etag = make_etag(raw_data)
+                cached = (mtime, etag, mime, raw_data, gz_data)
+                static_cache[safe_path] = cached
+
+        _, etag, mime, raw_data, gz_data = cached
+        has_ver_query = "v=" in parsed.query
+        cache_hdr = "public, max-age=86400" if has_ver_query else "public, max-age=60, must-revalidate"
+        self._send_bytes(200, raw_data, gz_bytes=gz_data, content_type=mime, cache_control=cache_hdr, etag=etag)
 
     def do_POST(self):
         parsed = urlparse(self.path)
@@ -394,7 +629,6 @@ class MultiTenantHandler(BaseHTTPRequestHandler):
             return self._send_json(401, {"ok": False, "error": "Sai mã PIN!"})
 
         if path == "/api/tournaments":
-            # Create a brand-new tournament tenant
             new_slug = safe_slug(body.get("slug"))
             state = body.get("state")
             if not isinstance(state, dict):
@@ -420,7 +654,7 @@ class MultiTenantHandler(BaseHTTPRequestHandler):
                 return self._send_json(400, {"ok": False, "error": "Missing state"})
             if "pins" not in new_state:
                 new_state["pins"] = get_pins(slug)
-            save_tournament(slug, new_state)
+            save_tournament(slug, new_state, event_type="update")
             return self._send_json(200, {"ok": True, "slug": slug, "version": tournaments_ver.get(slug, 1)})
 
         if path == "/api/superadmin/update":
@@ -465,7 +699,7 @@ class MultiTenantHandler(BaseHTTPRequestHandler):
         if path == "/api/match":
             tie_id = body.get("tieId")
             match_idx = body.get("matchIdx")
-            match_state = body.get("matchState")
+            match_state = strip_match_bloat(body.get("matchState"))
             with state_lock:
                 st = load_tournament(slug)
                 if not st:
@@ -474,7 +708,14 @@ class MultiTenantHandler(BaseHTTPRequestHandler):
                 if not tie or not isinstance(match_idx, int) or match_idx < 0 or match_idx >= len(tie.get("matches", [])):
                     return self._send_json(404, {"ok": False, "error": "Match not found"})
                 tie["matches"][match_idx] = match_state
-                save_tournament(slug, st)
+                if body.get("refereeName") and (not tie.get("refereeName") or tie.get("refereeName") == "Trọng tài sân"):
+                    tie["refereeName"] = body["refereeName"]
+                save_tournament(
+                    slug,
+                    st,
+                    event_type="patch",
+                    patch_info={"tieId": tie_id, "matchIdx": match_idx, "matchState": match_state},
+                )
             return self._send_json(200, {"ok": True, "version": tournaments_ver.get(slug, 1)})
 
         if path == "/api/lineup":
@@ -488,8 +729,11 @@ class MultiTenantHandler(BaseHTTPRequestHandler):
                     return self._send_json(404, {"ok": False, "error": "Tie not found"})
                 for field in ("lineupA", "lineupB", "singlesOrderA", "singlesOrderB", "matches"):
                     if field in body:
-                        tie[field] = body[field]
-                save_tournament(slug, st)
+                        val = body[field]
+                        if field == "matches" and isinstance(val, list):
+                            val = [strip_match_bloat(m) for m in val]
+                        tie[field] = val
+                save_tournament(slug, st, event_type="update")
             return self._send_json(200, {"ok": True, "version": tournaments_ver.get(slug, 1)})
 
         self._send_json(404, {"ok": False, "error": "Endpoint not found"})
@@ -500,20 +744,24 @@ def main():
     default_host = "0.0.0.0" if env_port else os.environ.get("HOST", "127.0.0.1")
     default_port = int(env_port) if env_port else 8765
 
-    parser = argparse.ArgumentParser(description="PickPro Multi-Tenant Pickleball SaaS Server")
+    parser = argparse.ArgumentParser(description="Pickleball 1986 High-Concurrency Server")
     parser.add_argument("--host", default=default_host, help="Bind host (use 0.0.0.0 for LAN/Cloud)")
     parser.add_argument("--port", type=int, default=default_port, help="Port number")
     args = parser.parse_args()
 
     load_directory()
-    httpd = ThreadingHTTPServer((args.host, args.port), MultiTenantHandler)
-    lan_ip = detect_lan_ip()
-    print(f"PickPro Multi-Tenant Server running at http://{args.host}:{args.port}/ (LAN: http://{lan_ip}:{args.port}/)", flush=True)
+    httpd = HighConcurrencyHTTPServer((args.host, args.port), MultiTenantHandler)
+    print(
+        f"Pickleball 1986 Server (300+ Viewers Ready) at http://{args.host}:{args.port}/ "
+        f"(LAN: http://{LAN_IP_CACHED}:{args.port}/)",
+        flush=True,
+    )
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        flush_dirty_to_disk()
         httpd.server_close()
 
 

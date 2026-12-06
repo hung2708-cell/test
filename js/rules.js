@@ -202,9 +202,29 @@ export function createInitialMatchState({
   };
 }
 
+const MAX_HISTORY = 20;
+const MAX_EVENTS = 25;
+
 function cloneForHistory(state) {
   const { history, ...snapshot } = state;
-  return JSON.parse(JSON.stringify(snapshot));
+  const copy = JSON.parse(JSON.stringify(snapshot));
+  if (Array.isArray(copy.events) && copy.events.length > 10) {
+    copy.events = copy.events.slice(0, 10);
+  }
+  return copy;
+}
+
+function pushHistory(prevHistory, snapshot) {
+  const arr = Array.isArray(prevHistory) ? prevHistory : [];
+  const nextArr = arr.length >= MAX_HISTORY ? arr.slice(arr.length - MAX_HISTORY + 1) : arr.slice();
+  nextArr.push(snapshot);
+  return nextArr;
+}
+
+function prependEvent(eventsList, evObj) {
+  const list = Array.isArray(eventsList) ? eventsList : [];
+  list.unshift(evObj);
+  if (list.length > MAX_EVENTS) list.length = MAX_EVENTS;
 }
 
 function formatTimeNow() {
@@ -375,7 +395,7 @@ export function scorePoint(state, scoringTeam = null) {
 
   const snapshot = cloneForHistory(state);
   const next = JSON.parse(JSON.stringify(snapshot));
-  next.history = [...state.history, snapshot];
+  next.history = pushHistory(state.history, snapshot);
   if (next.status === 'ready') {
     next.status = 'live';
     next.startedAt = new Date().toISOString();
@@ -393,7 +413,7 @@ export function scorePoint(state, scoringTeam = null) {
     const newServingScore = winnerTeam === 'A' ? next.scoreA : next.scoreB;
     next.activeServerCourt = newServingScore % 2 === 0 ? 'right' : 'left';
 
-    next.events.unshift({
+    prependEvent(next.events, {
       time: formatTimeNow(),
       type: 'point',
       team: winnerTeam,
@@ -406,7 +426,7 @@ export function scorePoint(state, scoringTeam = null) {
       next.status = 'finished';
       next.winner = winner;
       next.finishedAt = new Date().toISOString();
-      next.events.unshift({
+      prependEvent(next.events, {
         time: formatTimeNow(),
         type: 'finish',
         team: winner,
@@ -436,7 +456,7 @@ export function scorePoint(state, scoringTeam = null) {
           nameA: pA?.name || `VĐV A${nextPairIdx + 1}`,
           nameB: pB?.name || `VĐV B${nextPairIdx + 1}`,
         };
-        next.events.unshift({
+        prependEvent(next.events, {
           time: formatTimeNow(),
           type: 'rotation',
           callout: `${totalPts} điểm tổng`,
@@ -462,7 +482,7 @@ export function scorePoint(state, scoringTeam = null) {
     next.activeServerCourt = sScore % 2 === 0 ? 'right' : 'left';
   }
 
-  next.events.unshift({
+  prependEvent(next.events, {
     time: formatTimeNow(),
     type: 'point',
     team,
@@ -475,7 +495,7 @@ export function scorePoint(state, scoringTeam = null) {
     next.status = 'finished';
     next.winner = winner;
     next.finishedAt = new Date().toISOString();
-    next.events.unshift({
+    prependEvent(next.events, {
       time: formatTimeNow(),
       type: 'finish',
       team: winner,
@@ -501,7 +521,7 @@ export function recordFault(state) {
 
   const snapshot = cloneForHistory(state);
   const next = JSON.parse(JSON.stringify(snapshot));
-  next.history = [...state.history, snapshot];
+  next.history = pushHistory(state.history, snapshot);
   if (next.status === 'ready') {
     next.status = 'live';
     next.startedAt = new Date().toISOString();
@@ -512,7 +532,7 @@ export function recordFault(state) {
     next.servingTeam = next.servingTeam === 'A' ? 'B' : 'A';
     const oppScore = next.servingTeam === 'A' ? next.scoreA : next.scoreB;
     next.activeServerCourt = oppScore % 2 === 0 ? 'right' : 'left';
-    next.events.unshift({
+    prependEvent(next.events, {
       time: formatTimeNow(),
       type: 'sideout',
       team: next.servingTeam,
@@ -526,7 +546,7 @@ export function recordFault(state) {
   if (next.serverNumber === 1) {
     next.serverNumber = 2;
     next.activeServerCourt = next.activeServerCourt === 'right' ? 'left' : 'right';
-    next.events.unshift({
+    prependEvent(next.events, {
       time: formatTimeNow(),
       type: 'second_server',
       team: next.servingTeam,
@@ -537,7 +557,7 @@ export function recordFault(state) {
     next.servingTeam = next.servingTeam === 'A' ? 'B' : 'A';
     next.serverNumber = 1;
     next.activeServerCourt = 'right';
-    next.events.unshift({
+    prependEvent(next.events, {
       time: formatTimeNow(),
       type: 'sideout',
       team: next.servingTeam,
@@ -552,12 +572,12 @@ export function recordFault(state) {
 export function switchCourtEnds(state, isOfficialSwitch = true) {
   const snapshot = cloneForHistory(state);
   const next = JSON.parse(JSON.stringify(snapshot));
-  next.history = [...state.history, snapshot];
+  next.history = pushHistory(state.history, snapshot);
   next.leftSideTeam = next.leftSideTeam === 'A' ? 'B' : 'A';
   if (isOfficialSwitch) {
     next.courtSwitched = true;
     next.pendingCourtSwitch = false;
-    next.events.unshift({
+    prependEvent(next.events, {
       time: formatTimeNow(),
       type: 'switch',
       callout: getScoreCallout(next),
@@ -571,9 +591,9 @@ export function swapTeamPlayers(state, teamKey) {
   if (state.status !== 'ready' || state.scoreA > 0 || state.scoreB > 0) return state;
   const snapshot = cloneForHistory(state);
   const next = JSON.parse(JSON.stringify(snapshot));
-  next.history = [...state.history, snapshot];
+  next.history = pushHistory(state.history, snapshot);
   next.evenPlayerIdx[teamKey] = 1 - next.evenPlayerIdx[teamKey];
-  next.events.unshift({
+  prependEvent(next.events, {
     time: formatTimeNow(),
     type: 'setup',
     callout: getScoreCallout(next),
@@ -586,7 +606,7 @@ export function setStartingServer(state, teamKey) {
   if (state.status !== 'ready' || state.scoreA > 0 || state.scoreB > 0) return state;
   const snapshot = cloneForHistory(state);
   const next = JSON.parse(JSON.stringify(snapshot));
-  next.history = [...state.history, snapshot];
+  next.history = pushHistory(state.history, snapshot);
   next.servingTeam = teamKey;
   next.serverNumber = next.mode === 'doubles' && next.scoringType === 'sideout' ? 2 : 1;
   next.activeServerCourt = 'right';
@@ -598,9 +618,9 @@ export function callTimeout(state, teamKey) {
   if ((state.timeoutsLeft[teamKey] || 0) <= 0) return state;
   const snapshot = cloneForHistory(state);
   const next = JSON.parse(JSON.stringify(snapshot));
-  next.history = [...state.history, snapshot];
+  next.history = pushHistory(state.history, snapshot);
   next.timeoutsLeft[teamKey] -= 1;
-  next.events.unshift({
+  prependEvent(next.events, {
     time: formatTimeNow(),
     type: 'timeout',
     team: teamKey,
@@ -613,7 +633,7 @@ export function callTimeout(state, teamKey) {
 export function declareForfeit(state, forfeitingTeam) {
   const snapshot = cloneForHistory(state);
   const next = JSON.parse(JSON.stringify(snapshot));
-  next.history = [...state.history, snapshot];
+  next.history = pushHistory(state.history, snapshot);
   const winnerTeam = forfeitingTeam === 'A' ? 'B' : 'A';
   const winPts = next.targetScore || (next.mode === 'singles_decider' ? 21 : 15);
   next.scoreA = winnerTeam === 'A' ? winPts : 0;
@@ -623,7 +643,7 @@ export function declareForfeit(state, forfeitingTeam) {
   next.forfeitBy = forfeitingTeam;
   next.pendingCourtSwitch = false;
   next.finishedAt = new Date().toISOString();
-  next.events.unshift({
+  prependEvent(next.events, {
     time: formatTimeNow(),
     type: 'forfeit',
     team: winnerTeam,

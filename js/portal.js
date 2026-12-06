@@ -2,7 +2,7 @@
  * Multi-Tenant Commercial SaaS Hub, Super Admin Portal & White-Label Branding Studio
  */
 
-import { PLATFORM_CONFIG } from './config.js?v=20261202-v11';
+import { PLATFORM_CONFIG } from './config.js?v=20261206-v20';
 import {
   THEME_PRESETS,
   COURT_PRESETS,
@@ -23,7 +23,7 @@ import {
   loadFirebaseAuth,
   saveFirebaseAuth,
   firebaseAuthRequest,
-} from './store.js?v=20261202-v11';
+} from './store.js?v=20261206-v20';
 import { PICKLEBALL_CATEGORIES } from './rules.js';
 
 function esc(str) {

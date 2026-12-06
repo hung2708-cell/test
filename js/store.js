@@ -7,7 +7,7 @@
  */
 
 import { createInitialMatchState, MATCH_SLOTS, getCategoryTemplate, getSwitchScoreForTarget } from './rules.js';
-import { FIREBASE_DB_URL, FIREBASE_API_KEY, PLATFORM_CONFIG } from './config.js?v=20261202-v11';
+import { FIREBASE_DB_URL, FIREBASE_API_KEY, PLATFORM_CONFIG } from './config.js?v=20261206-v20';
 import { createDefaultBranding, slugifyVietnamese } from './branding.js';
 
 const DIR_KEY = 'pickpro_directory_v1';
@@ -390,13 +390,155 @@ export function buildTournamentSummary(slug, state) {
   };
 }
 
-export function toFirebasePayload(state) {
+export function stripMatchForRemote(m) {
+  if (!m || typeof m !== 'object') return m;
+  const { history, ...rest } = m;
+  return {
+    ...rest,
+    events: Array.isArray(rest.events) ? rest.events.slice(0, 20) : [],
+  };
+}
+
+export function stripTieForRemote(tie) {
+  if (!tie || typeof tie !== 'object') return tie;
+  return {
+    ...tie,
+    matches: Array.isArray(tie.matches) ? tie.matches.map(stripMatchForRemote) : [],
+  };
+}
+
+/**
+ * Build ultra-compact (~600B-1.2KB) _live ticker for 300+ concurrent spectators on Firebase.
+ * Spectators poll/read ONLY _live.json instead of holding SSE connections or downloading full tournament JSON!
+ */
+export function buildLiveTicker(state, structTs = Date.now()) {
+  const scores = {};
+  let liveCount = 0;
+  (state.ties || []).forEach((tie) => {
+    const arr = (tie.matches || []).map((m) => {
+      if (!m) return 0;
+      if (m.status === 'live') liveCount += 1;
+      if (m.status === 'ready' && !m.scoreA && !m.scoreB) return 0;
+      if (m.status === 'finished') {
+        return [1, m.scoreA || 0, m.scoreB || 0, m.winner || '', m.forfeitBy || ''];
+      }
+      return {
+        s: m.status,
+        a: m.scoreA || 0,
+        b: m.scoreB || 0,
+        w: m.winner || null,
+        fb: m.forfeitBy || null,
+        sv: m.servingTeam || 'A',
+        sn: m.serverNumber || 1,
+        sc: m.activeServerCourt || 'right',
+        ls: m.leftSideTeam || 'A',
+        cs: m.courtSwitched ? 1 : 0,
+        pcs: m.pendingCourtSwitch ? 1 : 0,
+        epA: m.evenPlayerIdx?.A ?? 0,
+        epB: m.evenPlayerIdx?.B ?? 0,
+        toA: m.timeoutsLeft?.A ?? 2,
+        toB: m.timeoutsLeft?.B ?? 2,
+        ev: Array.isArray(m.events) ? m.events.slice(0, 8) : [],
+      };
+    });
+    if (arr.some((x) => x !== 0) || tie.teamForfeitBy) {
+      scores[tie.id] = tie.teamForfeitBy ? { tf: tie.teamForfeitBy, m: arr } : arr;
+    }
+  });
+  return {
+    ts: Date.now(),
+    structTs: structTs || Date.now(),
+    liveCount,
+    scores,
+  };
+}
+
+export function applyLiveTickerToStore(storeObj, ticker) {
+  if (!storeObj || !ticker || typeof ticker !== 'object' || !ticker.scores) return false;
+  const scoresMap = ticker.scores;
+  let changed = false;
+
+  (storeObj.ties || []).forEach((tie) => {
+    const entry = scoresMap[tie.id];
+    if (!entry) return;
+    const arr = Array.isArray(entry) ? entry : toArray(entry.m);
+    if (!Array.isArray(entry) && entry.tf !== undefined && tie.teamForfeitBy !== entry.tf) {
+      tie.teamForfeitBy = entry.tf;
+      changed = true;
+    }
+    (tie.matches || []).forEach((m, idx) => {
+      const item = arr[idx];
+      if (!m || item === undefined) return;
+      if (item === 0) {
+        if (m.status !== 'ready' || m.scoreA !== 0 || m.scoreB !== 0) {
+          m.status = 'ready';
+          m.scoreA = 0;
+          m.scoreB = 0;
+          m.winner = null;
+          m.forfeitBy = null;
+          m.events = [];
+          changed = true;
+        }
+        return;
+      }
+      if (Array.isArray(item)) {
+        const [, sA, sB, win, fb] = item;
+        if (m.status !== 'finished' || m.scoreA !== sA || m.scoreB !== sB || (m.winner || '') !== (win || '')) {
+          m.status = 'finished';
+          m.scoreA = sA;
+          m.scoreB = sB;
+          m.winner = win || null;
+          m.forfeitBy = fb || null;
+          m.pendingCourtSwitch = false;
+          changed = true;
+        }
+        return;
+      }
+      if (typeof item === 'object') {
+        const sameCore =
+          m.status === item.s &&
+          m.scoreA === item.a &&
+          m.scoreB === item.b &&
+          m.servingTeam === item.sv &&
+          m.serverNumber === item.sn &&
+          m.activeServerCourt === item.sc &&
+          m.leftSideTeam === item.ls &&
+          Boolean(m.courtSwitched) === Boolean(item.cs) &&
+          Boolean(m.pendingCourtSwitch) === Boolean(item.pcs) &&
+          (m.timeoutsLeft?.A ?? 2) === item.toA &&
+          (m.timeoutsLeft?.B ?? 2) === item.toB;
+        if (!sameCore) {
+          m.status = item.s;
+          m.scoreA = item.a;
+          m.scoreB = item.b;
+          m.winner = item.w || null;
+          m.forfeitBy = item.fb || null;
+          m.servingTeam = item.sv;
+          m.serverNumber = item.sn;
+          m.activeServerCourt = item.sc;
+          m.leftSideTeam = item.ls;
+          m.courtSwitched = Boolean(item.cs);
+          m.pendingCourtSwitch = Boolean(item.pcs);
+          m.evenPlayerIdx = { A: item.epA ?? 0, B: item.epB ?? 0 };
+          m.timeoutsLeft = { A: item.toA ?? 2, B: item.toB ?? 2 };
+          if (Array.isArray(item.ev)) m.events = item.ev;
+          changed = true;
+        }
+      }
+    });
+  });
+
+  return changed;
+}
+
+export function toFirebasePayload(state, structTs = Date.now()) {
   const tiesById = {};
   const tieOrder = [];
   (state.ties || []).forEach((t) => {
     tieOrder.push(t.id);
-    tiesById[t.id] = t;
+    tiesById[t.id] = stripTieForRemote(t);
   });
+  const resolvedStructTs = structTs || Date.now();
   return {
     slug: state.slug || DEFAULT_DEMO_SLUG,
     tournamentName: state.tournamentName || 'GIẢI PICKLEBALL',
@@ -415,6 +557,7 @@ export function toFirebasePayload(state) {
     drawOrder: state.drawOrder || {},
     tieOrder,
     tiesById,
+    _live: buildLiveTicker(state, resolvedStructTs),
     _updatedAt: new Date().toISOString(),
   };
 }
@@ -1045,17 +1188,37 @@ export class SyncClient {
     this.mode = 'local'; // 'firebase' | 'server' | 'local'
     this.liveConnected = false;
     this.slug = '';
+    this.role = 'viewer';
     this.firebaseUrl = '';
     this.fbDocCache = null;
+    this.localStoreCache = null;
     this.serverInfo = null;
     this.eventSource = null;
     this.pollTimer = null;
     this.lastVersion = 0;
+    this.lastLiveTs = 0;
+    this.lastStructTs = 0;
+    this.lastLegacyUpdatedAt = '';
+    this.liveMatchCount = 0;
+    this.onlineViewers = 0;
+    this._fetchingLive = false;
+    this._consecutiveErrors = 0;
+    this._lastLocalSaveTs = 0;
 
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && this.mode === 'firebase' && this.firebaseUrl && this.slug) {
-          this.refreshFirebaseOnce();
+        if (document.hidden) {
+          if (this.pollTimer) {
+            clearTimeout(this.pollTimer);
+            this.pollTimer = null;
+          }
+        } else if (this.liveConnected && this.slug) {
+          if (this.mode === 'firebase') {
+            this._pollFirebaseLiveOnce();
+            if (!this.eventSource) this._scheduleFirebasePoll(1200);
+          } else if (this.mode === 'server' && !this.eventSource) {
+            this.startServerSSE(this.slug, '');
+          }
         }
       });
     }
@@ -1067,8 +1230,18 @@ export class SyncClient {
       this.eventSource = null;
     }
     if (this.pollTimer) {
+      clearTimeout(this.pollTimer);
       clearInterval(this.pollTimer);
       this.pollTimer = null;
+    }
+    this._fetchingLive = false;
+  }
+
+  _throttledSaveLocal(slug, state, force = false) {
+    const now = Date.now();
+    if (force || now - this._lastLocalSaveTs > 15000) {
+      this._lastLocalSaveTs = now;
+      saveLocalTournament(slug, state);
     }
   }
 
@@ -1293,14 +1466,15 @@ export class SyncClient {
     return { ok: true, slug, summary };
   }
 
-  async connectTournament(slug, authPin = '') {
+  async connectTournament(slug, authPin = '', role = 'viewer') {
     this.disconnect();
     this.slug = slug;
+    this.role = role || 'viewer';
     const localState = loadLocalTournament(slug);
     const fbUrl = getConfiguredFirebaseUrl();
 
     if (fbUrl) {
-      const res = await this.connectFirebaseTournament(fbUrl, slug, localState);
+      const res = await this.connectFirebaseTournament(fbUrl, slug, localState, this.role);
       if (res.liveConnected) return res;
     }
 
@@ -1318,14 +1492,17 @@ export class SyncClient {
       const stateJson = await stateRes.json();
       this.mode = 'server';
       this.liveConnected = true;
+      this.onlineViewers = stateJson.viewers || 0;
 
       let activeState = localState;
       if (stateJson.initialized && stateJson.state) {
-        activeState = stateJson.state;
+        activeState = normalizeStore(stateJson.state, slug);
         this.lastVersion = stateJson.version || 0;
-        saveLocalTournament(slug, activeState);
+        this.localStoreCache = activeState;
+        this._throttledSaveLocal(slug, activeState, true);
       } else if (slug === DEFAULT_DEMO_SLUG) {
-        activeState = localState || createSampleTournament(slug);
+        activeState = normalizeStore(localState || createSampleTournament(slug), slug);
+        this.localStoreCache = activeState;
         await fetch(`/api/init?slug=${encodeURIComponent(slug)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1340,11 +1517,12 @@ export class SyncClient {
     } catch (_) {
       this.mode = 'local';
       this.liveConnected = false;
-      return { liveConnected: false, mode: 'local', state: localState, notFound: !localState };
+      this.localStoreCache = localState ? normalizeStore(localState, slug) : null;
+      return { liveConnected: false, mode: 'local', state: this.localStoreCache, notFound: !localState };
     }
   }
 
-  async connectFirebaseTournament(fbUrl, slug, localFallback) {
+  async connectFirebaseTournament(fbUrl, slug, localFallback, role = this.role) {
     const clean = normalizeFirebaseUrl(fbUrl);
     if (!clean) {
       return {
@@ -1354,6 +1532,7 @@ export class SyncClient {
           : 'URL Firebase không hợp lệ!',
       };
     }
+    this.role = role || 'viewer';
     const q = this._fbAuthQuery();
     try {
       const res = await fetch(`${clean}/tournaments/${encodeURIComponent(slug)}.json${q}`, { cache: 'no-store' });
@@ -1367,10 +1546,25 @@ export class SyncClient {
       if (fbData && typeof fbData === 'object') {
         this.fbDocCache = fbData;
         activeState = fromFirebasePayload(fbData, slug);
-        saveLocalTournament(slug, activeState);
+        if (fbData._live) {
+          applyLiveTickerToStore(activeState, fbData._live);
+          this.lastLiveTs = fbData._live.ts || 0;
+          this.lastStructTs = fbData._live.structTs || 0;
+          this.liveMatchCount = fbData._live.liveCount || 0;
+        } else {
+          this.lastStructTs = Date.now();
+          this.liveMatchCount = (activeState.ties || []).reduce(
+            (n, t) => n + (t.matches || []).filter((m) => m.status === 'live').length,
+            0
+          );
+        }
+        this.lastLegacyUpdatedAt = fbData._updatedAt || '';
+        this.localStoreCache = activeState;
+        this._throttledSaveLocal(slug, activeState, true);
       } else if (slug === DEFAULT_DEMO_SLUG || localFallback) {
-        activeState = localFallback || createSampleTournament(slug);
-        const payload = toFirebasePayload(activeState);
+        activeState = normalizeStore(localFallback || createSampleTournament(slug), slug);
+        const structNow = Date.now();
+        const payload = toFirebasePayload(activeState, structNow);
         const putRes = await fetch(`${clean}/tournaments/${encodeURIComponent(slug)}.json${q}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
@@ -1383,6 +1577,9 @@ export class SyncClient {
           body: JSON.stringify(buildTournamentSummary(slug, activeState)),
         });
         this.fbDocCache = payload;
+        this.localStoreCache = activeState;
+        this.lastLiveTs = payload._live?.ts || structNow;
+        this.lastStructTs = structNow;
       } else {
         return { liveConnected: true, mode: 'firebase', state: null, notFound: true };
       }
@@ -1391,58 +1588,166 @@ export class SyncClient {
       this.mode = 'firebase';
       this.liveConnected = true;
       this.lastError = '';
-      this.startFirebaseStream(slug);
+      this.startFirebaseStream(slug, this.role);
       return { liveConnected: true, mode: 'firebase', state: activeState };
     } catch (_) {
       return { liveConnected: false, error: 'Không kết nối được Firebase URL (kiểm tra link hoặc mạng Internet)' };
     }
   }
 
-  startFirebaseStream(slug) {
+  /**
+   * High-Scale Firebase Sync (300+ Concurrent Viewers Safe!):
+   * - Spectators ('viewer') DO NOT open persistent EventSource sockets (leaving 100% of Firebase Spark's
+   *   100-connection quota free for Referees/Admins!) and instead poll ONLY the tiny ~800B `_live.json` ticker
+   *   with randomized jitter, adaptive idle slowdown, and background-tab pause.
+   * - Referees & Admins ('referee' | 'admin') open EventSource on `_live.json` (~800B stream) for instant sub-second sync.
+   */
+  startFirebaseStream(slug, role = this.role) {
     this.disconnect();
+    this.role = role || 'viewer';
     if (!this.firebaseUrl || !slug) return;
-    if (typeof EventSource !== 'undefined') {
+
+    const isOfficial = this.role === 'referee' || this.role === 'admin';
+    if (isOfficial && typeof EventSource !== 'undefined') {
       try {
-        const es = new EventSource(`${this.firebaseUrl}/tournaments/${encodeURIComponent(slug)}.json`);
-        const handleStream = (isPatch) => (ev) => {
+        const es = new EventSource(`${this.firebaseUrl}/tournaments/${encodeURIComponent(slug)}/_live.json`);
+        let tickerCache = null;
+        const onLiveEvent = (isPatch) => (ev) => {
           try {
             const msg = JSON.parse(ev.data);
             if (!msg || typeof msg.path !== 'string') return;
-            this.fbDocCache = applyFirebasePathPatch(this.fbDocCache, msg.path, msg.data, isPatch);
-            const normalized = fromFirebasePayload(this.fbDocCache, slug);
-            if (normalized) {
-              saveLocalTournament(slug, normalized);
-              this.onRemoteState?.(normalized);
+            tickerCache = applyFirebasePathPatch(tickerCache, msg.path, msg.data, isPatch);
+            if (tickerCache && typeof tickerCache === 'object' && tickerCache.ts) {
+              this._applyIncomingFirebaseTicker(slug, tickerCache);
             }
           } catch (_) {}
         };
-        es.addEventListener('put', handleStream(false));
-        es.addEventListener('patch', handleStream(true));
+        es.addEventListener('put', onLiveEvent(false));
+        es.addEventListener('patch', onLiveEvent(true));
         es.onerror = () => {
-          if (!this.pollTimer) this.pollTimer = setInterval(() => this.refreshFirebaseOnce(), 3000);
+          if (this.eventSource) {
+            this.eventSource.close();
+            this.eventSource = null;
+          }
+          this._scheduleFirebasePoll(2400);
         };
         this.eventSource = es;
-      } catch (_) {
-        this.pollTimer = setInterval(() => this.refreshFirebaseOnce(), 2500);
+        return;
+      } catch (_) {}
+    }
+
+    // Spectators & fallback: adaptive jittered polling on tiny _live.json
+    this._scheduleFirebasePoll(2500 + Math.floor(Math.random() * 1200));
+  }
+
+  _scheduleFirebasePoll(customDelayMs = null) {
+    if (this.pollTimer) {
+      clearTimeout(this.pollTimer);
+      this.pollTimer = null;
+    }
+    if (this.mode !== 'firebase' || !this.firebaseUrl || !this.slug) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+
+    let delay = customDelayMs;
+    if (delay == null) {
+      const isOfficial = this.role === 'referee' || this.role === 'admin';
+      const base = isOfficial ? 2400 : (this.liveMatchCount > 0 ? 3200 : 9500);
+      const jitter = Math.floor(Math.random() * (this.liveMatchCount > 0 ? 1300 : 2500));
+      const backoff = this._consecutiveErrors > 0 ? Math.min(15000, this._consecutiveErrors * 3000) : 0;
+      delay = base + jitter + backoff;
+    }
+
+    this.pollTimer = setTimeout(async () => {
+      await this._pollFirebaseLiveOnce();
+      if (this.mode === 'firebase' && !this.eventSource) {
+        this._scheduleFirebasePoll();
       }
-    } else {
-      this.pollTimer = setInterval(() => this.refreshFirebaseOnce(), 2500);
+    }, delay);
+  }
+
+  _applyIncomingFirebaseTicker(slug, ticker) {
+    this.liveMatchCount = Number(ticker.liveCount) || 0;
+    if (ticker.structTs && this.lastStructTs && ticker.structTs > this.lastStructTs) {
+      this.lastStructTs = ticker.structTs;
+      this.lastLiveTs = ticker.ts || this.lastLiveTs;
+      const jitterMs = this.role === 'viewer' ? Math.floor(Math.random() * 950) : 40;
+      setTimeout(() => this.refreshFirebaseOnce(true), jitterMs);
+      return;
+    }
+    if (!this.lastStructTs && ticker.structTs) {
+      this.lastStructTs = ticker.structTs;
+    }
+    if (ticker.ts && ticker.ts !== this.lastLiveTs && this.localStoreCache) {
+      this.lastLiveTs = ticker.ts;
+      const didChange = applyLiveTickerToStore(this.localStoreCache, ticker);
+      if (didChange) {
+        this._throttledSaveLocal(slug, this.localStoreCache, false);
+        this.onRemoteState?.(this.localStoreCache, { isDelta: true });
+      }
     }
   }
 
-  async refreshFirebaseOnce() {
+  async _pollFirebaseLiveOnce() {
+    if (this.mode !== 'firebase' || !this.firebaseUrl || !this.slug || this._fetchingLive) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    this._fetchingLive = true;
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const tid = ctrl ? setTimeout(() => ctrl.abort(), 6500) : null;
+    try {
+      const slugEnc = encodeURIComponent(this.slug);
+      const res = await fetch(`${this.firebaseUrl}/tournaments/${slugEnc}/_live.json`, {
+        cache: 'no-store',
+        signal: ctrl?.signal,
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const ticker = await res.json();
+      this._consecutiveErrors = 0;
+
+      if (ticker && typeof ticker === 'object' && ticker.ts) {
+        this._applyIncomingFirebaseTicker(this.slug, ticker);
+      } else {
+        // Legacy fallback: check 30-byte _updatedAt string before pulling full doc
+        const upRes = await fetch(`${this.firebaseUrl}/tournaments/${slugEnc}/_updatedAt.json`, {
+          cache: 'no-store',
+          signal: ctrl?.signal,
+        });
+        if (upRes.ok) {
+          const upVal = await upRes.json();
+          if (upVal && upVal !== this.lastLegacyUpdatedAt) {
+            this.lastLegacyUpdatedAt = upVal;
+            await this.refreshFirebaseOnce(true);
+          }
+        }
+      }
+    } catch (_) {
+      this._consecutiveErrors += 1;
+    } finally {
+      if (tid) clearTimeout(tid);
+      this._fetchingLive = false;
+    }
+  }
+
+  async refreshFirebaseOnce(forceApply = false) {
     if (this.mode !== 'firebase' || !this.firebaseUrl || !this.slug) return;
     try {
       const res = await fetch(`${this.firebaseUrl}/tournaments/${encodeURIComponent(this.slug)}.json`, { cache: 'no-store' });
       if (!res.ok) return;
       const fbData = await res.json();
       if (fbData && typeof fbData === 'object') {
-        if (JSON.stringify(fbData) !== JSON.stringify(this.fbDocCache)) {
+        if (forceApply || JSON.stringify(fbData) !== JSON.stringify(this.fbDocCache)) {
           this.fbDocCache = fbData;
+          this.lastLegacyUpdatedAt = fbData._updatedAt || this.lastLegacyUpdatedAt;
           const normalized = fromFirebasePayload(fbData, this.slug);
           if (normalized) {
-            saveLocalTournament(this.slug, normalized);
-            this.onRemoteState?.(normalized);
+            if (fbData._live) {
+              applyLiveTickerToStore(normalized, fbData._live);
+              this.lastLiveTs = fbData._live.ts || this.lastLiveTs;
+              this.lastStructTs = fbData._live.structTs || this.lastStructTs;
+              this.liveMatchCount = fbData._live.liveCount || 0;
+            }
+            this.localStoreCache = normalized;
+            this._throttledSaveLocal(this.slug, normalized, true);
+            this.onRemoteState?.(normalized, { isDelta: false });
           }
         }
       }
@@ -1454,30 +1759,75 @@ export class SyncClient {
     if (typeof EventSource === 'undefined') return;
     try {
       const es = new EventSource(`/api/stream?slug=${encodeURIComponent(slug)}`);
-      es.addEventListener('update', async (ev) => {
+
+      es.addEventListener('hello', (ev) => {
         try {
           const meta = JSON.parse(ev.data);
-          if (meta.version && meta.version <= this.lastVersion) return;
-          const res = await fetch(`/api/state?slug=${encodeURIComponent(slug)}`, {
-            cache: 'no-store',
-            headers: authPin ? { 'X-Pin': authPin } : {},
-          });
-          if (!res.ok) return;
-          const data = await res.json();
-          if (data.state) {
-            this.lastVersion = data.version || this.lastVersion;
-            saveLocalTournament(slug, data.state);
-            this.onRemoteState?.(data.state);
+          if (meta.viewers != null) this.onlineViewers = meta.viewers;
+          if (meta.version) this.lastVersion = Math.max(this.lastVersion, meta.version);
+        } catch (_) {}
+      });
+
+      // Zero-HTTP Delta Patch: 300 viewers update scores directly from ~450B SSE event!
+      es.addEventListener('patch', (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.viewers != null) this.onlineViewers = msg.viewers;
+          if (msg.version && msg.version <= this.lastVersion) return;
+          if (msg.version) this.lastVersion = msg.version;
+
+          if (this.localStoreCache && msg.tieId && typeof msg.matchIdx === 'number' && msg.matchState) {
+            const tie = (this.localStoreCache.ties || []).find((t) => t.id === msg.tieId);
+            if (tie && Array.isArray(tie.matches) && tie.matches[msg.matchIdx]) {
+              const prevHistory = tie.matches[msg.matchIdx].history || [];
+              tie.matches[msg.matchIdx] = normalizeMatch(
+                { ...msg.matchState, history: prevHistory },
+                tie.stage,
+                msg.matchIdx
+              );
+              this._throttledSaveLocal(slug, this.localStoreCache, false);
+              this.onRemoteState?.(this.localStoreCache, { isDelta: true });
+              return;
+            }
           }
         } catch (_) {}
       });
+
+      es.addEventListener('update', (ev) => {
+        try {
+          const meta = JSON.parse(ev.data);
+          if (meta.viewers != null) this.onlineViewers = meta.viewers;
+          if (meta.version && meta.version <= this.lastVersion) return;
+          const jitter = this.role === 'viewer' ? Math.floor(Math.random() * 450) : 20;
+          setTimeout(async () => {
+            try {
+              const res = await fetch(`/api/state?slug=${encodeURIComponent(slug)}`, {
+                cache: 'no-store',
+                headers: authPin ? { 'X-Pin': authPin } : {},
+              });
+              if (!res.ok) return;
+              const data = await res.json();
+              if (data.state) {
+                this.lastVersion = data.version || this.lastVersion;
+                if (data.viewers != null) this.onlineViewers = data.viewers;
+                const normalized = normalizeStore(data.state, slug);
+                this.localStoreCache = normalized;
+                this._throttledSaveLocal(slug, normalized, true);
+                this.onRemoteState?.(normalized, { isDelta: false });
+              }
+            } catch (_) {}
+          }, jitter);
+        } catch (_) {}
+      });
+
       this.eventSource = es;
     } catch (_) {}
   }
 
-  startSSE(authPin = '') {
+  startSSE(authPin = '', role = this.role) {
+    this.role = role || this.role || 'viewer';
     if (this.mode === 'server' && this.slug) this.startServerSSE(this.slug, authPin);
-    else if (this.mode === 'firebase' && this.slug) this.startFirebaseStream(this.slug);
+    else if (this.mode === 'firebase' && this.slug) this.startFirebaseStream(this.slug, this.role);
   }
 
   async verifyPin(role, pin, localState, slug = this.slug) {
@@ -1530,14 +1880,19 @@ export class SyncClient {
 
   async pushFullState(state, pin) {
     const slug = state.slug || this.slug || DEFAULT_DEMO_SLUG;
-    saveLocalTournament(slug, state);
+    this.localStoreCache = state;
+    this._throttledSaveLocal(slug, state, true);
     const summary = buildTournamentSummary(slug, state);
 
     if (this.mode === 'firebase' && this.firebaseUrl) {
       try {
         const q = this._fbAuthQuery();
-        const payload = toFirebasePayload(state);
+        const structNow = Date.now();
+        const payload = toFirebasePayload(state, structNow);
         this.fbDocCache = payload;
+        this.lastStructTs = structNow;
+        this.lastLiveTs = payload._live?.ts || structNow;
+        this.liveMatchCount = payload._live?.liveCount || 0;
         const [res] = await Promise.all([
           fetch(`${this.firebaseUrl}/tournaments/${encodeURIComponent(slug)}.json${q}`, {
             method: 'PUT',
@@ -1559,10 +1914,14 @@ export class SyncClient {
 
     if (this.mode === 'server' && this.liveConnected) {
       try {
+        const cleanState = {
+          ...state,
+          ties: (state.ties || []).map(stripTieForRemote),
+        };
         const res = await fetch(`/api/state?slug=${encodeURIComponent(slug)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Pin': pin || '' },
-          body: JSON.stringify({ state }),
+          body: JSON.stringify({ state: cleanState }),
         });
         const data = await res.json();
         if (data.version) this.lastVersion = data.version;
@@ -1577,22 +1936,37 @@ export class SyncClient {
 
   async pushMatchUpdate(tieId, matchIdx, matchState, fullStateFallback, pin) {
     const slug = fullStateFallback.slug || this.slug || DEFAULT_DEMO_SLUG;
-    saveLocalTournament(slug, fullStateFallback);
+    this.localStoreCache = fullStateFallback;
+    this._throttledSaveLocal(slug, fullStateFallback, true);
+    const remoteMatch = stripMatchForRemote(matchState);
 
     if (this.mode === 'firebase' && this.firebaseUrl) {
       try {
         const q = this._fbAuthQuery();
         if (this.fbDocCache?.tiesById?.[tieId]?.matches) {
-          this.fbDocCache.tiesById[tieId].matches[matchIdx] = matchState;
+          this.fbDocCache.tiesById[tieId].matches[matchIdx] = remoteMatch;
         }
-        const res = await fetch(
-          `${this.firebaseUrl}/tournaments/${encodeURIComponent(slug)}/tiesById/${encodeURIComponent(tieId)}/matches/${matchIdx}.json${q}`,
-          {
+        const structTs = this.lastStructTs || Date.now();
+        const ticker = buildLiveTicker(fullStateFallback, structTs);
+        this.lastLiveTs = ticker.ts;
+        this.lastStructTs = structTs;
+        this.liveMatchCount = ticker.liveCount;
+
+        const [res] = await Promise.all([
+          fetch(
+            `${this.firebaseUrl}/tournaments/${encodeURIComponent(slug)}/tiesById/${encodeURIComponent(tieId)}/matches/${matchIdx}.json${q}`,
+            {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(remoteMatch),
+            }
+          ),
+          fetch(`${this.firebaseUrl}/tournaments/${encodeURIComponent(slug)}/_live.json${q}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(matchState),
-          }
-        );
+            body: JSON.stringify(ticker),
+          }),
+        ]);
         if (!res.ok) return { ok: false, error: `Lỗi đồng bộ Firebase (HTTP ${res.status})` };
         return { ok: true };
       } catch (_) {
@@ -1602,10 +1976,16 @@ export class SyncClient {
 
     if (this.mode === 'server' && this.liveConnected) {
       try {
+        const tieObj = (fullStateFallback.ties || []).find((t) => t.id === tieId);
         const res = await fetch(`/api/match?slug=${encodeURIComponent(slug)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json', 'X-Pin': pin || '' },
-          body: JSON.stringify({ tieId, matchIdx, matchState }),
+          body: JSON.stringify({
+            tieId,
+            matchIdx,
+            matchState: remoteMatch,
+            refereeName: tieObj?.refereeName || '',
+          }),
         });
         const data = await res.json();
         if (data.version) this.lastVersion = data.version;
@@ -1620,20 +2000,34 @@ export class SyncClient {
 
   async pushLineupUpdate(tie, fullStateFallback, pin) {
     const slug = fullStateFallback.slug || this.slug || DEFAULT_DEMO_SLUG;
-    saveLocalTournament(slug, fullStateFallback);
+    this.localStoreCache = fullStateFallback;
+    this._throttledSaveLocal(slug, fullStateFallback, true);
+    const cleanTie = stripTieForRemote(tie);
 
     if (this.mode === 'firebase' && this.firebaseUrl) {
       try {
         const q = this._fbAuthQuery();
-        if (this.fbDocCache?.tiesById) this.fbDocCache.tiesById[tie.id] = tie;
-        const res = await fetch(
-          `${this.firebaseUrl}/tournaments/${encodeURIComponent(slug)}/tiesById/${encodeURIComponent(tie.id)}.json${q}`,
-          {
+        if (this.fbDocCache?.tiesById) this.fbDocCache.tiesById[tie.id] = cleanTie;
+        const structNow = Date.now();
+        const ticker = buildLiveTicker(fullStateFallback, structNow);
+        this.lastStructTs = structNow;
+        this.lastLiveTs = ticker.ts;
+
+        const [res] = await Promise.all([
+          fetch(
+            `${this.firebaseUrl}/tournaments/${encodeURIComponent(slug)}/tiesById/${encodeURIComponent(tie.id)}.json${q}`,
+            {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(cleanTie),
+            }
+          ),
+          fetch(`${this.firebaseUrl}/tournaments/${encodeURIComponent(slug)}/_live.json${q}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(tie),
-          }
-        );
+            body: JSON.stringify(ticker),
+          }),
+        ]);
         if (!res.ok) return { ok: false, error: `Lỗi lưu đội hình Firebase (HTTP ${res.status})` };
         return { ok: true };
       } catch (_) {
@@ -1647,12 +2041,12 @@ export class SyncClient {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json', 'X-Pin': pin || '' },
           body: JSON.stringify({
-            tieId: tie.id,
-            lineupA: tie.lineupA,
-            lineupB: tie.lineupB,
-            singlesOrderA: tie.singlesOrderA,
-            singlesOrderB: tie.singlesOrderB,
-            matches: tie.matches,
+            tieId: cleanTie.id,
+            lineupA: cleanTie.lineupA,
+            lineupB: cleanTie.lineupB,
+            singlesOrderA: cleanTie.singlesOrderA,
+            singlesOrderB: cleanTie.singlesOrderB,
+            matches: cleanTie.matches,
           }),
         });
         const data = await res.json();

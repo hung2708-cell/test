@@ -10,6 +10,9 @@
       "$slug": {
         ".read": true,
         ".write": "auth != null || !data.exists() || true",
+        "_live": {
+          ".write": true
+        },
         "tiesById": {
           "$tieId": {
             "matches": {
