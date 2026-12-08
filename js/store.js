@@ -7,7 +7,7 @@
  */
 
 import { createInitialMatchState, MATCH_SLOTS, getCategoryTemplate, getSwitchScoreForTarget } from './rules.js';
-import { FIREBASE_DB_URL, FIREBASE_API_KEY } from './config.js?v=20261208-clb2';
+import { FIREBASE_DB_URL, FIREBASE_API_KEY } from './config.js?v=20261208-clb3';
 import { createDefaultBranding, slugifyVietnamese } from './branding.js';
 
 const DIR_KEY = 'pickpro_directory_v1';
@@ -1055,16 +1055,18 @@ export function createSampleTournament(slug = DEFAULT_DEMO_SLUG) {
   };
 }
 
-export function createEmptyStore({
-  slug = `giai-${Date.now().toString(36)}`,
-  tournamentName = 'GIẢI PICKLEBALL MỞ RỘNG',
-  branding = {},
-  categories = null,
-  adminPin = '8888',
-  refereePin = '1111',
-  ownerUid = '',
-  ownerEmail = '',
-} = {}) {
+export function createEmptyStore(arg = {}) {
+  const opts = typeof arg === 'string' ? { slug: arg } : (arg || {});
+  const {
+    slug = DEFAULT_DEMO_SLUG,
+    tournamentName = 'GIẢI PICKLEBALL MỞ RỘNG',
+    branding = {},
+    categories = null,
+    adminPin = '8888',
+    refereePin = '1111',
+    ownerUid = '',
+    ownerEmail = '',
+  } = opts;
   const cats =
     Array.isArray(categories) && categories.length
       ? categories
@@ -1845,7 +1847,8 @@ export class SyncClient {
   }
 
   async pushFullState(state, pin) {
-    const slug = state.slug || this.slug || DEFAULT_DEMO_SLUG;
+    const slug = this.slug || DEFAULT_DEMO_SLUG;
+    state.slug = slug;
     this.localStoreCache = state;
     this._throttledSaveLocal(slug, state, true);
     const summary = buildTournamentSummary(slug, state);
@@ -1902,7 +1905,8 @@ export class SyncClient {
   }
 
   async pushMatchUpdate(tieId, matchIdx, matchState, fullStateFallback, pin) {
-    const slug = fullStateFallback.slug || this.slug || DEFAULT_DEMO_SLUG;
+    const slug = this.slug || DEFAULT_DEMO_SLUG;
+    fullStateFallback.slug = slug;
     this.localStoreCache = fullStateFallback;
     this._throttledSaveLocal(slug, fullStateFallback, true);
     const remoteMatch = stripMatchForRemote(matchState);
@@ -1966,7 +1970,8 @@ export class SyncClient {
   }
 
   async pushLineupUpdate(tie, fullStateFallback, pin) {
-    const slug = fullStateFallback.slug || this.slug || DEFAULT_DEMO_SLUG;
+    const slug = this.slug || DEFAULT_DEMO_SLUG;
+    fullStateFallback.slug = slug;
     this.localStoreCache = fullStateFallback;
     this._throttledSaveLocal(slug, fullStateFallback, true);
     const cleanTie = stripTieForRemote(tie);

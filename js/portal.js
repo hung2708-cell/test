@@ -2,7 +2,7 @@
  * Cấu hình giải CLB: Logo & Giao diện, Nội dung thi đấu, Cloud Firebase
  */
 
-import { PLATFORM_CONFIG } from './config.js?v=20261208-clb2';
+import { PLATFORM_CONFIG } from './config.js?v=20261208-clb3';
 import {
   THEME_PRESETS,
   COURT_PRESETS,
@@ -23,7 +23,7 @@ import {
   loadFirebaseAuth,
   saveFirebaseAuth,
   firebaseAuthRequest,
-} from './store.js?v=20261208-clb2';
+} from './store.js?v=20261208-clb3';
 import { PICKLEBALL_CATEGORIES } from './rules.js';
 
 function esc(str) {

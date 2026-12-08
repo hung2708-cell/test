@@ -24,8 +24,8 @@ import {
 } from './rules.js';
 
 import { summarizeTie, computeGroupStandings } from './standings.js';
-import { renderCourt25D } from './court25d.js?v=20261208-clb2';
-import { renderBracketView, syncBracketProgression, getCourtAvailability } from './bracket.js?v=20261208-clb2';
+import { renderCourt25D } from './court25d.js?v=20261208-clb3';
+import { renderBracketView, syncBracketProgression, getCourtAvailability } from './bracket.js?v=20261208-clb3';
 import { Icons } from './icons.js';
 import { SoundFX } from './sound.js';
 import {
@@ -35,7 +35,7 @@ import {
 import {
   PLATFORM_CONFIG,
   FIREBASE_DB_URL,
-} from './config.js?v=20261208-clb2';
+} from './config.js?v=20261208-clb3';
 import {
   renderBrandingStudioCard,
   bindBrandingStudioEvents,
@@ -43,12 +43,12 @@ import {
   bindCategoriesManagerEvents,
   openCloudAndAuthModal,
   buildTournamentLinks,
-} from './portal.js?v=20261208-clb2';
+} from './portal.js?v=20261208-clb3';
 import {
   downloadAthleteTemplateExcel,
   parseAthleteExcelFile,
   exportTournamentExcel,
-} from './excel.js?v=20261208-clb2';
+} from './excel.js?v=20261208-clb3';
 import {
   DEFAULT_DEMO_SLUG,
   getSlugFromUrl,
@@ -66,7 +66,7 @@ import {
   SyncClient,
   getConfiguredFirebaseUrl,
   saveCustomFirebaseUrl,
-} from './store.js?v=20261208-clb2';
+} from './store.js?v=20261208-clb3';
 
 // ==================== GLOBAL APP STATE ====================
 // Bản CLB đơn giản: luôn mở thẳng giải của CLB (không có trang chủ đa giải / Admin hệ thống)
@@ -2949,11 +2949,24 @@ function renderAdminDashboard() {
         const currentPins = store.pins || { adminPin: '8888', refereePin: '1111' };
         const currentBranding = store.branding;
         const currentName = store.tournamentName;
+        const currentCats = store.categories;
+        const currentCourts = store.courts;
+        const currentGroups = store.groups;
+        const currentInfo = store.tournamentInfo;
         const slugKeep = DEFAULT_DEMO_SLUG;
-        store = createEmptyStore(slugKeep);
+        store = createEmptyStore({
+          slug: slugKeep,
+          tournamentName: currentName || 'GIẢI PICKLEBALL',
+          branding: currentBranding || {},
+          categories: currentCats,
+          adminPin: currentPins.adminPin,
+          refereePin: currentPins.refereePin,
+        });
+        store.slug = slugKeep;
         store.pins = currentPins;
-        if (currentName) store.tournamentName = currentName;
-        if (currentBranding) store.branding = currentBranding;
+        if (Array.isArray(currentCourts) && currentCourts.length) store.courts = currentCourts;
+        if (Array.isArray(currentGroups) && currentGroups.length) store.groups = currentGroups;
+        if (currentInfo) store.tournamentInfo = currentInfo;
         prefs.activeTieId = '';
         prefs.activeMatchIdx = 0;
         saveLocalPrefs(prefs);
