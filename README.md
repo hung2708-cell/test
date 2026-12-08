@@ -2,6 +2,9 @@
 
 Website chính thức: **https://pickleball1986.click**
 
+> **Bản CLB đơn giản (phi thương mại):** Đã bỏ trang chủ đa giải và quyền *Admin hệ thống / Super Admin*.
+> Mở web là vào thẳng giải của CLB. Chỉ còn 3 vai trò: **Khán giả** (không cần đăng nhập), **Trọng tài** (PIN mặc định `1111`), **Admin BTC** (PIN mặc định `8888`, đổi được trong tab Quản trị).
+
 ## Tính năng chính
 - **6 nội dung thi đấu chuẩn Pickleball**: Đôi Nam (`MD`), Đôi Nữ (`WD`), Đôi Nam Nữ (`XD`), Đơn Nam (`MS`), Đơn Nữ (`WS`), Đồng đội (`TEAM`: 4 trận đôi + Đơn QĐ 21đ Rally).
 - **Sân Pickleball 2.5D tương tác**: Chấm phát sáng người giao/đỡ bóng, quỹ đạo bóng giao parabol 3D, đồng xu 3D logo giải đấu, khóa người giao/đỡ khi vào trận, tối ưu cả màn hình dọc và xoay ngang điện thoại.

@@ -58,7 +58,6 @@ DEFAULT_PINS = {
     "adminPin": "8888",
     "refereePin": "1111",
 }
-SUPER_ADMIN_PIN = os.environ.get("SUPER_ADMIN_PIN", "999999")
 
 
 def safe_slug(raw):
@@ -346,10 +345,6 @@ def verify_role_pin(slug, role, pin):
     pin_str = str(pin or "").strip()
     if not pin_str:
         return False
-    if role == "superadmin":
-        return pin_str == SUPER_ADMIN_PIN
-    if pin_str == SUPER_ADMIN_PIN:
-        return True
     pins = get_pins(slug)
     if role == "admin":
         return pin_str == pins["adminPin"]
@@ -621,7 +616,7 @@ class MultiTenantHandler(BaseHTTPRequestHandler):
             role = body.get("role")
             pin = body.get("pin", "")
             req_slug = safe_slug(body.get("slug") or slug)
-            if role not in ("admin", "referee", "superadmin"):
+            if role not in ("admin", "referee"):
                 return self._send_json(400, {"ok": False, "error": "Invalid role"})
             if verify_role_pin(req_slug, role, pin):
                 ref_obj = find_referee_by_pin(req_slug, pin) if role == "referee" else None
@@ -656,28 +651,6 @@ class MultiTenantHandler(BaseHTTPRequestHandler):
                 new_state["pins"] = get_pins(slug)
             save_tournament(slug, new_state, event_type="update")
             return self._send_json(200, {"ok": True, "slug": slug, "version": tournaments_ver.get(slug, 1)})
-
-        if path == "/api/superadmin/update":
-            pin = self.headers.get("X-Pin", "")
-            if not verify_role_pin(slug, "superadmin", pin):
-                return self._send_json(403, {"ok": False, "error": "Cần quyền Super Admin!"})
-            target_slug = safe_slug(body.get("slug"))
-            action = body.get("action")
-            if action == "delete":
-                delete_tournament(target_slug)
-                return self._send_json(200, {"ok": True})
-            st = load_tournament(target_slug)
-            if not st:
-                return self._send_json(404, {"ok": False, "error": "Không tìm thấy giải"})
-            if action == "set_plan":
-                st.setdefault("branding", {})["plan"] = body.get("plan", "pro")
-                save_tournament(target_slug, st)
-                return self._send_json(200, {"ok": True, "summary": directory_cache.get(target_slug)})
-            if action == "toggle_lock":
-                st["locked"] = not bool(st.get("locked", False))
-                save_tournament(target_slug, st)
-                return self._send_json(200, {"ok": True, "summary": directory_cache.get(target_slug)})
-            return self._send_json(400, {"ok": False, "error": "Unknown action"})
 
         self._send_json(404, {"ok": False, "error": "Endpoint not found"})
 
