@@ -24,8 +24,8 @@ import {
 } from './rules.js';
 
 import { summarizeTie, computeGroupStandings } from './standings.js';
-import { renderCourt25D } from './court25d.js?v=20261208-clb';
-import { renderBracketView, syncBracketProgression, getCourtAvailability } from './bracket.js?v=20261208-clb';
+import { renderCourt25D } from './court25d.js?v=20261208-clb2';
+import { renderBracketView, syncBracketProgression, getCourtAvailability } from './bracket.js?v=20261208-clb2';
 import { Icons } from './icons.js';
 import { SoundFX } from './sound.js';
 import {
@@ -35,7 +35,7 @@ import {
 import {
   PLATFORM_CONFIG,
   FIREBASE_DB_URL,
-} from './config.js?v=20261208-clb';
+} from './config.js?v=20261208-clb2';
 import {
   renderBrandingStudioCard,
   bindBrandingStudioEvents,
@@ -43,12 +43,12 @@ import {
   bindCategoriesManagerEvents,
   openCloudAndAuthModal,
   buildTournamentLinks,
-} from './portal.js?v=20261208-clb';
+} from './portal.js?v=20261208-clb2';
 import {
   downloadAthleteTemplateExcel,
   parseAthleteExcelFile,
   exportTournamentExcel,
-} from './excel.js?v=20261208-clb';
+} from './excel.js?v=20261208-clb2';
 import {
   DEFAULT_DEMO_SLUG,
   getSlugFromUrl,
@@ -66,7 +66,7 @@ import {
   SyncClient,
   getConfiguredFirebaseUrl,
   saveCustomFirebaseUrl,
-} from './store.js?v=20261208-clb';
+} from './store.js?v=20261208-clb2';
 
 // ==================== GLOBAL APP STATE ====================
 // Bản CLB đơn giản: luôn mở thẳng giải của CLB (không có trang chủ đa giải / Admin hệ thống)
@@ -158,12 +158,19 @@ mainEl?.addEventListener('focusout', () => {
 // Live Sync Client (Coalesced rAF rendering for 300+ viewers)
 const sync = new SyncClient((remoteState, meta = {}) => {
   store = remoteState;
-  if (viewMode === 'tournament') {
-    if (!meta?.isDelta) {
-      applyBrandingToDOM(store, Boolean(prefs.outdoorMode));
+  if (!meta?.isDelta) {
+    // Nếu giải bị Reset hoặc trận đang chọn không còn tồn tại thì tự động chọn lại hợp lệ
+    if (prefs.activeTieId && !(store.ties || []).some((t) => t.id === prefs.activeTieId)) {
+      prefs.activeTieId = store.ties?.[0]?.id || '';
+      prefs.activeMatchIdx = 0;
+      saveLocalPrefs(prefs);
     }
-    scheduleRemoteRender();
+    if (activeCategoryId && !(store.categories || []).some((c) => c.id === activeCategoryId)) {
+      activeCategoryId = store.categories?.[0]?.id || '';
+    }
+    applyBrandingToDOM(store, Boolean(prefs.outdoorMode));
   }
+  scheduleRemoteRender();
 });
 
 // ==================== HELPERS ====================
@@ -2940,10 +2947,19 @@ function renderAdminDashboard() {
       allowRefereePin: false,
       onConfirm: async () => {
         const currentPins = store.pins || { adminPin: '8888', refereePin: '1111' };
-        const slugKeep = currentSlug || store.slug || DEFAULT_DEMO_SLUG;
+        const currentBranding = store.branding;
+        const currentName = store.tournamentName;
+        const slugKeep = DEFAULT_DEMO_SLUG;
         store = createEmptyStore(slugKeep);
         store.pins = currentPins;
-        await commitFullState('Đã reset và tạo giải mới trống!');
+        if (currentName) store.tournamentName = currentName;
+        if (currentBranding) store.branding = currentBranding;
+        prefs.activeTieId = '';
+        prefs.activeMatchIdx = 0;
+        saveLocalPrefs(prefs);
+        await commitFullState('Đã reset giải và đồng bộ tức thì tới tất cả các máy!');
+        applyPreferences();
+        renderHeader();
         render();
       },
     });

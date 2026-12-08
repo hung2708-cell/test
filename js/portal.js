@@ -2,7 +2,7 @@
  * Cấu hình giải CLB: Logo & Giao diện, Nội dung thi đấu, Cloud Firebase
  */
 
-import { PLATFORM_CONFIG } from './config.js?v=20261208-clb';
+import { PLATFORM_CONFIG } from './config.js?v=20261208-clb2';
 import {
   THEME_PRESETS,
   COURT_PRESETS,
@@ -23,7 +23,7 @@ import {
   loadFirebaseAuth,
   saveFirebaseAuth,
   firebaseAuthRequest,
-} from './store.js?v=20261208-clb';
+} from './store.js?v=20261208-clb2';
 import { PICKLEBALL_CATEGORIES } from './rules.js';
 
 function esc(str) {
@@ -38,11 +38,11 @@ export function buildTournamentLinks(slug, sync) {
   const base = sync?.serverInfo?.lanUrl || `${window.location.origin}${window.location.pathname}`;
   const cleanBase = base.replace(/\?.*$/, '');
   const fbUrl = sync?.firebaseUrl || getConfiguredFirebaseUrl();
-  const dbPart = fbUrl ? `&db=${encodeURIComponent(fbUrl)}` : '';
+  const dbPart = fbUrl ? `db=${encodeURIComponent(fbUrl)}` : '';
   return {
-    viewer: `${cleanBase}?giai=${encodeURIComponent(slug)}${dbPart}`,
-    referee: `${cleanBase}?giai=${encodeURIComponent(slug)}&login=referee${dbPart}`,
-    admin: `${cleanBase}?giai=${encodeURIComponent(slug)}&login=admin${dbPart}`,
+    viewer: dbPart ? `${cleanBase}?${dbPart}` : cleanBase,
+    referee: `${cleanBase}?login=referee${dbPart ? `&${dbPart}` : ''}`,
+    admin: `${cleanBase}?login=admin${dbPart ? `&${dbPart}` : ''}`,
   };
 }
 

@@ -7,7 +7,7 @@
  */
 
 import { createInitialMatchState, MATCH_SLOTS, getCategoryTemplate, getSwitchScoreForTarget } from './rules.js';
-import { FIREBASE_DB_URL, FIREBASE_API_KEY } from './config.js?v=20261208-clb';
+import { FIREBASE_DB_URL, FIREBASE_API_KEY } from './config.js?v=20261208-clb2';
 import { createDefaultBranding, slugifyVietnamese } from './branding.js';
 
 const DIR_KEY = 'pickpro_directory_v1';
@@ -26,14 +26,9 @@ export function uid(prefix = 'id') {
 }
 
 // ==================== URL SLUG & FIREBASE CONFIG ====================
+// Bản CLB đơn giản: luôn dùng cố định 1 giải duy nhất trên mọi máy để đồng bộ tức thì!
 export function getSlugFromUrl() {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const raw = params.get('giai') || params.get('t') || '';
-    return raw ? slugifyVietnamese(raw) : '';
-  } catch (_) {
-    return '';
-  }
+  return DEFAULT_DEMO_SLUG;
 }
 
 export function normalizeFirebaseUrl(url) {
@@ -1582,19 +1577,17 @@ export class SyncClient {
   }
 
   /**
-   * High-Scale Firebase Sync (300+ Concurrent Viewers Safe!):
-   * - Spectators ('viewer') DO NOT open persistent EventSource sockets (leaving 100% of Firebase Spark's
-   *   100-connection quota free for Referees/Admins!) and instead poll ONLY the tiny ~800B `_live.json` ticker
-   *   with randomized jitter, adaptive idle slowdown, and background-tab pause.
-   * - Referees & Admins ('referee' | 'admin') open EventSource on `_live.json` (~800B stream) for instant sub-second sync.
+   * Bản CLB nội bộ (< 100 thiết bị cùng lúc):
+   * - CẢ Khán giả, Trọng tài và Admin đều mở kết nối EventSource trực tiếp tới `_live.json` trên Firebase!
+   * - Khi Admin Reset giải, thêm đội, tạo lịch hay Trọng tài bấm điểm: mọi máy khác cập nhật TỨC THÌ (< 0.3 giây) mà không cần F5 hay chờ 10 giây!
+   * - Tự động fallback sang polling nhanh 2s nếu trình duyệt/mạng chặn EventSource.
    */
   startFirebaseStream(slug, role = this.role) {
     this.disconnect();
     this.role = role || 'viewer';
     if (!this.firebaseUrl || !slug) return;
 
-    const isOfficial = this.role === 'referee' || this.role === 'admin';
-    if (isOfficial && typeof EventSource !== 'undefined') {
+    if (typeof EventSource !== 'undefined') {
       try {
         const es = new EventSource(`${this.firebaseUrl}/tournaments/${encodeURIComponent(slug)}/_live.json`);
         let tickerCache = null;
@@ -1615,15 +1608,15 @@ export class SyncClient {
             this.eventSource.close();
             this.eventSource = null;
           }
-          this._scheduleFirebasePoll(2400);
+          this._scheduleFirebasePoll(2000);
         };
         this.eventSource = es;
         return;
       } catch (_) {}
     }
 
-    // Spectators & fallback: adaptive jittered polling on tiny _live.json
-    this._scheduleFirebasePoll(2500 + Math.floor(Math.random() * 1200));
+    // Fallback polling nhanh nếu mạng chặn SSE
+    this._scheduleFirebasePoll(2000);
   }
 
   _scheduleFirebasePoll(customDelayMs = null) {
@@ -1637,9 +1630,9 @@ export class SyncClient {
     let delay = customDelayMs;
     if (delay == null) {
       const isOfficial = this.role === 'referee' || this.role === 'admin';
-      const base = isOfficial ? 2400 : (this.liveMatchCount > 0 ? 3200 : 9500);
-      const jitter = Math.floor(Math.random() * (this.liveMatchCount > 0 ? 1300 : 2500));
-      const backoff = this._consecutiveErrors > 0 ? Math.min(15000, this._consecutiveErrors * 3000) : 0;
+      const base = isOfficial ? 1800 : 2500;
+      const jitter = Math.floor(Math.random() * 500);
+      const backoff = this._consecutiveErrors > 0 ? Math.min(12000, this._consecutiveErrors * 2500) : 0;
       delay = base + jitter + backoff;
     }
 
@@ -1653,11 +1646,11 @@ export class SyncClient {
 
   _applyIncomingFirebaseTicker(slug, ticker) {
     this.liveMatchCount = Number(ticker.liveCount) || 0;
-    if (ticker.structTs && this.lastStructTs && ticker.structTs > this.lastStructTs) {
+    // Dùng !== thay vì > để đồng bộ tức thì kể cả khi đồng hồ giữa các máy lệch nhau vài giây/phút!
+    if (ticker.structTs && this.lastStructTs && ticker.structTs !== this.lastStructTs) {
       this.lastStructTs = ticker.structTs;
       this.lastLiveTs = ticker.ts || this.lastLiveTs;
-      const jitterMs = this.role === 'viewer' ? Math.floor(Math.random() * 950) : 40;
-      setTimeout(() => this.refreshFirebaseOnce(true), jitterMs);
+      this.refreshFirebaseOnce(true);
       return;
     }
     if (!this.lastStructTs && ticker.structTs) {
@@ -1860,7 +1853,8 @@ export class SyncClient {
     if (this.mode === 'firebase' && this.firebaseUrl) {
       try {
         const q = this._fbAuthQuery();
-        const structNow = Date.now();
+        // Đảm bảo structNow luôn khác và lớn hơn lastStructTs kể cả khi đồng hồ máy vừa bấm bị chậm hơn máy trước đó!
+        const structNow = Math.max(Date.now(), (this.lastStructTs || 0) + 1);
         const payload = toFirebasePayload(state, structNow);
         this.fbDocCache = payload;
         this.lastStructTs = structNow;
@@ -1981,7 +1975,7 @@ export class SyncClient {
       try {
         const q = this._fbAuthQuery();
         if (this.fbDocCache?.tiesById) this.fbDocCache.tiesById[tie.id] = cleanTie;
-        const structNow = Date.now();
+        const structNow = Math.max(Date.now(), (this.lastStructTs || 0) + 1);
         const ticker = buildLiveTicker(fullStateFallback, structNow);
         this.lastStructTs = structNow;
         this.lastLiveTs = ticker.ts;
