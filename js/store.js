@@ -7,7 +7,7 @@
  */
 
 import { createInitialMatchState, MATCH_SLOTS, getCategoryTemplate, getSwitchScoreForTarget } from './rules.js';
-import { FIREBASE_DB_URL, FIREBASE_API_KEY, PLATFORM_CONFIG } from './config.js?v=20261206-v20';
+import { FIREBASE_DB_URL, FIREBASE_API_KEY } from './config.js?v=20261208-clb';
 import { createDefaultBranding, slugifyVietnamese } from './branding.js';
 
 const DIR_KEY = 'pickpro_directory_v1';
@@ -16,7 +16,6 @@ const PREFS_KEY = 'pickpro_prefs_v1';
 const FB_URL_KEY = 'binhdan_firebase_url_v1';
 const FB_API_KEY_STORE = 'pickpro_firebase_apikey_v1';
 const FB_AUTH_KEY = 'pickpro_fb_auth_v1';
-const SUPER_AUTH_KEY = 'pickpro_superadmin_v1';
 
 export const DEFAULT_DEMO_SLUG = 'binh-dan-2026';
 
@@ -192,19 +191,6 @@ export function saveAuthSession(slug, session) {
   } catch (_) {}
 }
 
-export function loadSuperAdminSession() {
-  try {
-    const raw = sessionStorage.getItem(SUPER_AUTH_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch (_) {}
-  return { isSuperAdmin: false, pin: '' };
-}
-
-export function saveSuperAdminSession(obj) {
-  try {
-    sessionStorage.setItem(SUPER_AUTH_KEY, JSON.stringify(obj));
-  } catch (_) {}
-}
 
 // ==================== NORMALIZATION & SUMMARY HELPERS ====================
 function toArray(val) {
@@ -1832,18 +1818,6 @@ export class SyncClient {
 
   async verifyPin(role, pin, localState, slug = this.slug) {
     const p = String(pin || '').trim();
-    if (role === 'superadmin') {
-      if (this.mode === 'server' && this.liveConnected) {
-        const res = await fetch('/api/auth', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ role: 'superadmin', pin: p, slug }),
-        });
-        const data = await res.json();
-        return res.ok && data.ok ? { ok: true } : { ok: false, error: data.error || 'Sai PIN Super Admin!' };
-      }
-      return p === String(PLATFORM_CONFIG.superAdminPin) ? { ok: true } : { ok: false, error: 'Sai PIN Super Admin!' };
-    }
 
     if (this.mode === 'server' && this.liveConnected) {
       try {
@@ -1868,7 +1842,6 @@ export class SyncClient {
     }
 
     const pins = localState?.pins || { adminPin: '8888', refereePin: '1111' };
-    if (p === String(PLATFORM_CONFIG.superAdminPin)) return { ok: true };
     if (role === 'admin' && p === String(pins.adminPin)) return { ok: true };
     if (role === 'referee') {
       const refMatch = (localState?.referees || []).find((r) => r.active !== false && String(r.pin || '').trim() === p);
@@ -2060,43 +2033,4 @@ export class SyncClient {
     return { ok: true };
   }
 
-  async superAdminAction(targetSlug, action, extra = {}, superPin = '') {
-    if (this.mode === 'server' && this.liveConnected) {
-      const res = await fetch('/api/superadmin/update', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Pin': superPin },
-        body: JSON.stringify({ slug: targetSlug, action, ...extra }),
-      });
-      return res.json();
-    }
-
-    if (action === 'delete') {
-      deleteLocalTournament(targetSlug);
-      if (this.mode === 'firebase' && this.firebaseUrl) {
-        const q = this._fbAuthQuery();
-        await Promise.all([
-          fetch(`${this.firebaseUrl}/tournaments/${encodeURIComponent(targetSlug)}.json${q}`, { method: 'DELETE' }),
-          fetch(`${this.firebaseUrl}/directory/${encodeURIComponent(targetSlug)}.json${q}`, { method: 'DELETE' }),
-        ]);
-      }
-      return { ok: true };
-    }
-
-    // Load target, mutate, push back
-    let targetState = loadLocalTournament(targetSlug);
-    if (this.mode === 'firebase' && this.firebaseUrl) {
-      const r = await fetch(`${this.firebaseUrl}/tournaments/${encodeURIComponent(targetSlug)}.json`);
-      const fb = await r.json();
-      if (fb) targetState = fromFirebasePayload(fb, targetSlug);
-    }
-    if (!targetState) return { ok: false, error: 'Không tìm thấy giải' };
-
-    if (action === 'set_plan') {
-      targetState.branding = createDefaultBranding({ ...(targetState.branding || {}), plan: extra.plan || 'pro' });
-    } else if (action === 'toggle_lock') {
-      targetState.locked = !Boolean(targetState.locked);
-    }
-    await this.pushFullState(targetState, superPin);
-    return { ok: true };
-  }
 }

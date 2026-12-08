@@ -24,34 +24,31 @@ import {
 } from './rules.js';
 
 import { summarizeTie, computeGroupStandings } from './standings.js';
-import { renderCourt25D } from './court25d.js?v=20261206-v20';
-import { renderBracketView, syncBracketProgression, getCourtAvailability } from './bracket.js?v=20261206-v20';
+import { renderCourt25D } from './court25d.js?v=20261208-clb';
+import { renderBracketView, syncBracketProgression, getCourtAvailability } from './bracket.js?v=20261208-clb';
 import { Icons } from './icons.js';
 import { SoundFX } from './sound.js';
 import {
   DEFAULT_LOGO,
   applyBrandingToDOM,
-  createDefaultBranding,
 } from './branding.js';
 import {
   PLATFORM_CONFIG,
   FIREBASE_DB_URL,
-} from './config.js?v=20261206-v20';
+} from './config.js?v=20261208-clb';
 import {
-  renderPlatformHub,
-  openCreateTournamentModal,
   renderBrandingStudioCard,
   bindBrandingStudioEvents,
   renderCategoriesManagerCard,
   bindCategoriesManagerEvents,
   openCloudAndAuthModal,
   buildTournamentLinks,
-} from './portal.js?v=20261206-v20';
+} from './portal.js?v=20261208-clb';
 import {
   downloadAthleteTemplateExcel,
   parseAthleteExcelFile,
   exportTournamentExcel,
-} from './excel.js?v=20261206-v20';
+} from './excel.js?v=20261208-clb';
 import {
   DEFAULT_DEMO_SLUG,
   getSlugFromUrl,
@@ -61,8 +58,6 @@ import {
   saveLocalPrefs,
   loadAuthSession,
   saveAuthSession,
-  loadSuperAdminSession,
-  saveSuperAdminSession,
   createSampleTournament,
   createEmptyStore,
   createTie,
@@ -71,18 +66,15 @@ import {
   SyncClient,
   getConfiguredFirebaseUrl,
   saveCustomFirebaseUrl,
-} from './store.js?v=20261206-v20';
+} from './store.js?v=20261208-clb';
 
 // ==================== GLOBAL APP STATE ====================
-let currentSlug = getSlugFromUrl(); // '' -> Platform SaaS Hub; '<slug>' -> Tenant Tournament
-let viewMode = currentSlug ? 'tournament' : 'hub';
-let directoryList = [];
-let store = currentSlug
-  ? normalizeStore(loadLocalTournament(currentSlug) || createSampleTournament(currentSlug), currentSlug)
-  : createSampleTournament(DEFAULT_DEMO_SLUG);
+// Bản CLB đơn giản: luôn mở thẳng giải của CLB (không có trang chủ đa giải / Admin hệ thống)
+let currentSlug = getSlugFromUrl() || DEFAULT_DEMO_SLUG;
+let viewMode = 'tournament';
+let store = normalizeStore(loadLocalTournament(currentSlug) || createSampleTournament(currentSlug), currentSlug);
 let prefs = loadLocalPrefs();
-let auth = loadAuthSession(currentSlug || DEFAULT_DEMO_SLUG); // { role: 'viewer' | 'referee' | 'admin', pin: '' }
-let superAuth = loadSuperAdminSession();
+let auth = loadAuthSession(currentSlug); // { role: 'viewer' | 'referee' | 'admin', pin: '' }
 
 const ROLE_TABS = {
   viewer: [
@@ -478,12 +470,9 @@ function openPinProtectedConfirmModal({
   confirmLabel = 'Xác nhận đặt lại',
   cancelLabel = 'Hủy bỏ',
   allowRefereePin = false,
-  requireSuperAdmin = false,
   onConfirm,
 }) {
-  const hintText = requireSuperAdmin
-    ? 'Nhập mã PIN Admin hệ thống để xác nhận xóa vĩnh viễn.'
-    : allowRefereePin
+  const hintText = allowRefereePin
     ? (auth.role === 'referee' && auth.referee?.pin
         ? `Nhập mã PIN của ${auth.referee.name} (hoặc PIN Admin BTC) để xác nhận tránh bấm nhầm.`
         : 'Nhập mã PIN Trọng tài hoặc PIN Admin BTC để xác nhận tránh bấm nhầm.')
@@ -542,20 +531,15 @@ function openPinProtectedConfirmModal({
 
     let ok = false;
     const slug = currentSlug || DEFAULT_DEMO_SLUG;
-    if (requireSuperAdmin) {
-      const r = await sync.verifyPin('superadmin', pin, store, slug);
-      ok = Boolean(r.ok);
-    } else {
-      const adminCheck = await sync.verifyPin('admin', pin, store, slug);
-      if (adminCheck.ok) {
-        ok = true;
-      } else if (allowRefereePin) {
-        if (auth.role === 'referee' && auth.referee?.pin) {
-          ok = pin === String(auth.referee.pin);
-        } else {
-          const refCheck = await sync.verifyPin('referee', pin, store, slug);
-          ok = Boolean(refCheck.ok);
-        }
+    const adminCheck = await sync.verifyPin('admin', pin, store, slug);
+    if (adminCheck.ok) {
+      ok = true;
+    } else if (allowRefereePin) {
+      if (auth.role === 'referee' && auth.referee?.pin) {
+        ok = pin === String(auth.referee.pin);
+      } else {
+        const refCheck = await sync.verifyPin('referee', pin, store, slug);
+        ok = Boolean(refCheck.ok);
       }
     }
 
@@ -718,14 +702,7 @@ async function commitLineupChange(tie) {
 
 // ==================== HEADER & ROLE NAVIGATION ====================
 function applyPreferences() {
-  if (viewMode === 'tournament') {
-    applyBrandingToDOM(store, Boolean(prefs.outdoorMode));
-  } else {
-    applyBrandingToDOM(
-      { tournamentName: PLATFORM_CONFIG.brandName, branding: createDefaultBranding() },
-      Boolean(prefs.outdoorMode)
-    );
-  }
+  applyBrandingToDOM(store, Boolean(prefs.outdoorMode));
   btnOutdoor.classList.toggle('active', Boolean(prefs.outdoorMode));
   btnOutdoor.innerHTML = Icons.sun(17);
   SoundFX.enabled = prefs.soundEnabled !== false;
@@ -734,25 +711,6 @@ function applyPreferences() {
 }
 
 function renderHeader() {
-  if (viewMode === 'hub') {
-    headerTitleEl.textContent = PLATFORM_CONFIG.brandName;
-    headerSubEl.textContent = PLATFORM_CONFIG.tagline;
-    if (headerLogoEl) headerLogoEl.src = DEFAULT_LOGO;
-    liveSyncBadgeEl.classList.toggle('hidden', !sync.liveConnected);
-    if (sync.liveConnected) {
-      liveSyncBadgeEl.textContent = sync.mode === 'firebase' ? '● CLOUD' : '● SERVER';
-    }
-    btnRoleAuth.classList.remove('role-admin', 'role-referee');
-    if (superAuth.isSuperAdmin) {
-      btnRoleAuth.classList.add('role-admin');
-      btnRoleAuth.innerHTML = `${Icons.admin(15)}<span class="lbl">Admin</span>`;
-    } else {
-      btnRoleAuth.innerHTML = `${Icons.key(15)}<span class="lbl">Admin</span>`;
-    }
-    btnSound.classList.add('hidden');
-    return;
-  }
-
   headerTitleEl.textContent = store.tournamentName || 'GIẢI PICKLEBALL';
   if (headerLogoEl) {
     const logoSrc = getTournamentLogo();
@@ -793,10 +751,6 @@ function renderHeader() {
 }
 
 function renderBottomNav() {
-  if (viewMode === 'hub') {
-    bottomNavEl.classList.add('hidden');
-    return;
-  }
   bottomNavEl.classList.remove('hidden');
   const tabs = ROLE_TABS[auth.role] || ROLE_TABS.viewer;
   if (!tabs.some((t) => t.id === activeTab)) {
@@ -2458,7 +2412,6 @@ function renderAdminDashboard() {
     <div class="section-header">
       <h2 class="section-title">${Icons.admin(18)} Quản Trị Giải (${esc(slug)})</h2>
       <div style="display:flex; gap:5px; align-items:center;">
-        <button class="btn btn-secondary btn-sm" id="btnBackToPlatformHub">🏠 Tất cả giải</button>
         ${syncStatusBadge}
       </div>
     </div>
@@ -2681,7 +2634,6 @@ function renderAdminDashboard() {
     });
   });
 
-  document.getElementById('btnBackToPlatformHub')?.addEventListener('click', () => openPlatformHubView(true));
 
   const monitorCardEl = document.getElementById('adminMatchMonitorCard');
   if (monitorCardEl) bindMatchMonitorEvents(monitorCardEl);
@@ -5040,125 +4992,35 @@ function openTeamEditorModal(existingTeam) {
   drawEditor();
 }
 
-// ==================== MULTI-TENANT PLATFORM HUB & ROUTER ====================
-function updateBrowserUrl(slug) {
-  try {
-    const url = new URL(window.location.href);
-    if (slug) {
-      url.searchParams.set('giai', slug);
-    } else {
-      url.searchParams.delete('giai');
-      url.searchParams.delete('t');
-      url.searchParams.delete('login');
-      url.searchParams.delete('ref');
-    }
-    window.history.pushState({ slug }, '', url.toString());
-  } catch (_) {}
-}
-
-async function openPlatformHubView(pushUrl = false) {
-  sync.disconnect();
-  viewMode = 'hub';
-  currentSlug = '';
-  if (pushUrl) updateBrowserUrl('');
-  applyPreferences();
-  renderHeader();
-  renderBottomNav();
-
-  const res = await sync.loadDirectory();
-  directoryList = res.directory || [];
-  renderHeader();
-  render();
-  if (sync.lastError) {
-    showToast(`⚠️ ${sync.lastError}`);
-  }
-}
-
-async function openTournamentBySlug(slug, pushUrl = true) {
-  currentSlug = slug;
+// ==================== ROUTER (BẢN CLB ĐƠN GIẢN — 1 GIẢI) ====================
+async function openTournamentBySlug(slug) {
+  currentSlug = slug || DEFAULT_DEMO_SLUG;
   viewMode = 'tournament';
-  auth = loadAuthSession(slug);
+  auth = loadAuthSession(currentSlug);
   activeTab = ROLE_TABS[auth.role][0].id;
-  if (pushUrl) updateBrowserUrl(slug);
 
-  const localCached = loadLocalTournament(slug);
+  const localCached = loadLocalTournament(currentSlug);
   if (localCached) {
-    store = normalizeStore(localCached, slug);
+    store = normalizeStore(localCached, currentSlug);
   }
   applyPreferences();
   renderHeader();
   renderBottomNav();
   render();
 
-  const res = await sync.connectTournament(slug, auth.pin, auth.role);
-  if (res.notFound) {
-    showToast(`Không tìm thấy giải "${slug}" — Quay về Trang chủ!`);
-    await openPlatformHubView(true);
+  const res = await sync.connectTournament(currentSlug, auth.pin, auth.role);
+  if (res.notFound && currentSlug !== DEFAULT_DEMO_SLUG) {
+    showToast(`Không tìm thấy giải "${currentSlug}" — Mở giải mặc định của CLB`);
+    await openTournamentBySlug(DEFAULT_DEMO_SLUG);
     return;
   }
   if (res.state) {
-    store = normalizeStore(res.state, slug);
+    store = normalizeStore(res.state, currentSlug);
     applyPreferences();
     renderHeader();
     renderBottomNav();
     render();
   }
-}
-
-function openSuperAdminPinModal() {
-  openModal(`
-    <div class="modal-header">
-      <h3>${Icons.admin(18)} Đăng Nhập Admin Hệ Thống</h3>
-      <button class="close-modal-btn" data-close-modal>✕</button>
-    </div>
-    <p style="margin:0; font-size:12.5px; color:var(--text-secondary);">
-      Đăng nhập quyền Admin để tạo giải đấu mới, tùy chỉnh thương hiệu và quản lý toàn bộ giải.
-    </p>
-    <div class="form-group">
-      <label class="form-label">Mã PIN Admin hệ thống</label>
-      <input id="inputSuperPin" type="password" inputmode="numeric" maxlength="10" class="form-input pin-input" placeholder="••••••" autofocus />
-    </div>
-    <div id="superPinErr"></div>
-    <button class="btn btn-primary" id="btnConfirmSuperPin">Đăng nhập Admin</button>
-  `);
-
-  const inp = document.getElementById('inputSuperPin');
-  setTimeout(() => inp?.focus(), 60);
-  const submit = async () => {
-    const p = inp.value.trim();
-    const res = await sync.verifyPin('superadmin', p, store, currentSlug || DEFAULT_DEMO_SLUG);
-    if (res.ok) {
-      superAuth = { isSuperAdmin: true, pin: p };
-      saveSuperAdminSession(superAuth);
-      closeModal();
-      renderHeader();
-      render();
-      showToast('Đã bật quyền Super Admin nền tảng!');
-    } else {
-      document.getElementById('superPinErr').innerHTML = `<div class="validation-box error">${esc(res.error || 'Sai mã PIN Super Admin!')}</div>`;
-    }
-  };
-  document.getElementById('btnConfirmSuperPin')?.addEventListener('click', submit);
-  inp?.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
-}
-
-function triggerCreateTournamentWizard() {
-  openCreateTournamentModal({
-    openModal,
-    closeModal,
-    showToast,
-    onCreate: async (slug, newState) => {
-      const res = await sync.createTournamentOnBackend(slug, newState);
-      if (res && res.ok === false) {
-        showToast(`⚠️ ${res.error || 'Không tạo được giải'}`);
-        return;
-      }
-      // Log creator in as Admin of their new tournament immediately!
-      saveAuthSession(slug, { role: 'admin', pin: newState.pins.adminPin, referee: null });
-      showToast(`🎉 Đã tạo giải "${newState.tournamentName}" thành công!`);
-      await openTournamentBySlug(slug, true);
-    },
-  });
 }
 
 function switchTab(tab) {
@@ -5169,64 +5031,6 @@ function switchTab(tab) {
 }
 
 function render() {
-  if (viewMode === 'hub') {
-    mainEl.classList.remove('viewport-locked');
-    document.body.classList.remove('has-locked-view');
-    renderPlatformHub({
-      container: mainEl,
-      directory: directoryList,
-      sync,
-      superAuth,
-      onOpenTournament: (slug) => openTournamentBySlug(slug, true),
-      onOpenCreateWizard: triggerCreateTournamentWizard,
-      onOpenSuperLogin: openSuperAdminPinModal,
-      onSuperLogout: () => {
-        superAuth = { isSuperAdmin: false, pin: '' };
-        saveSuperAdminSession(superAuth);
-        renderHeader();
-        render();
-        showToast('Đã thoát quyền Super Admin');
-      },
-      onSuperAction: async (targetSlug, action, extra) => {
-        if (action === 'delete') {
-          openPinProtectedConfirmModal({
-            title: 'Xóa giải đấu khỏi hệ thống',
-            message: `Xóa vĩnh viễn giải "${targetSlug}" cùng toàn bộ đội và trận đấu?`,
-            confirmLabel: 'Xóa vĩnh viễn',
-            requireSuperAdmin: true,
-            onConfirm: async () => {
-              await sync.superAdminAction(targetSlug, 'delete', {}, superAuth.pin);
-              const d = await sync.loadDirectory();
-              directoryList = d.directory || [];
-              render();
-              showToast(`Đã xóa giải ${targetSlug}`);
-            },
-          });
-          return;
-        }
-        const r = await sync.superAdminAction(targetSlug, action, extra || {}, superAuth.pin);
-        if (r && r.ok === false) {
-          showToast(`⚠️ ${r.error || 'Thao tác thất bại'}`);
-          return;
-        }
-        const d = await sync.loadDirectory();
-        directoryList = d.directory || [];
-        render();
-        showToast(action === 'set_plan' ? `Đã chuyển gói giải "${targetSlug}" → ${(extra.plan || '').toUpperCase()}` : `Đã cập nhật trạng thái khóa cho "${targetSlug}"`);
-      },
-      onOpenCloudConfig: () => openCloudAndAuthModal({
-        openModal,
-        closeModal,
-        showToast,
-        sync,
-        onCopyText: copyText,
-        onConnected: () => openPlatformHubView(false),
-      }),
-      onCopyText: copyText,
-    });
-    return;
-  }
-
   mainEl.classList.remove('viewport-locked');
   document.body.classList.remove('has-locked-view');
 
@@ -5238,13 +5042,6 @@ function render() {
   else if (activeTab === 'teams') renderTeamsView();
   else if (activeTab === 'rules') renderRulesView();
 }
-
-// Header Event Bindings
-document.querySelector('.brand-group')?.addEventListener('click', () => {
-  if (viewMode === 'tournament') {
-    openPlatformHubView(true);
-  }
-});
 
 btnOutdoor.addEventListener('click', () => {
   prefs.outdoorMode = !prefs.outdoorMode;
@@ -5262,37 +5059,18 @@ btnSound.addEventListener('click', () => {
 });
 
 btnRoleAuth.addEventListener('click', () => {
-  if (viewMode === 'hub') {
-    if (superAuth.isSuperAdmin) {
-      triggerCreateTournamentWizard();
-    } else {
-      openSuperAdminPinModal();
-    }
-    return;
-  }
   openAuthModal('referee');
 });
 
-window.addEventListener('popstate', () => {
-  const s = getSlugFromUrl();
-  if (s) openTournamentBySlug(s, false);
-  else openPlatformHubView(false);
-});
-
-// Boot & Connect Multi-Tenant Real-Time Sync
+// Boot
 async function boot() {
-  const urlSlug = getSlugFromUrl();
   const params = new URLSearchParams(window.location.search);
   const loginHint = params.get('login');
   const refHintId = params.get('ref') || '';
 
-  if (urlSlug) {
-    await openTournamentBySlug(urlSlug, false);
-    if ((loginHint === 'referee' || loginHint === 'admin') && auth.role === 'viewer') {
-      openPinLoginModal(loginHint, refHintId);
-    }
-  } else {
-    await openPlatformHubView(false);
+  await openTournamentBySlug(currentSlug);
+  if ((loginHint === 'referee' || loginHint === 'admin') && auth.role === 'viewer') {
+    openPinLoginModal(loginHint, refHintId);
   }
 }
 

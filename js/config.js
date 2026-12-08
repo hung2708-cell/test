@@ -6,7 +6,8 @@ export const PLATFORM_CONFIG = {
   brandName: 'PICKLEBALL 1986',
   tagline: 'Hệ thống Giải đấu & Trọng tài Pickleball 2.5D',
   siteUrl: 'https://pickleball1986.click',
-  superAdminPin: '999999', // Quyền Admin tổng để tạo, khóa & quản lý tất cả các giải
+  // Bản dùng nội bộ CLB (phi thương mại): không có Admin hệ thống / trang đa giải.
+  // Chỉ còn 3 vai trò trong giải: Khán giả, Trọng tài (PIN 1111), Admin BTC (PIN 8888).
 };
 
 // Link Firebase Realtime Database (VD: "https://pickleball1986-default-rtdb.asia-southeast1.firebasedatabase.app")
